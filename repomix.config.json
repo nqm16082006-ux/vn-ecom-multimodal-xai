@@ -24,6 +24,7 @@
     "configs/**/*",
     "scripts/**/*",
     "src/**/*",
+    "tests/**/*",
     "backend/**/*",
     "frontend/src/**/*",
     "frontend/package.json",

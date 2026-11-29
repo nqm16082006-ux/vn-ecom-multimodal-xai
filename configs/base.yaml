@@ -1,0 +1,46 @@
+# Cấu hình chung cho toàn bộ pipeline VN E-Commerce Multimodal XAI
+project:
+  name: "vn-ecom-multimodal-xai"
+  seed: 42
+
+paths:
+  raw_data: "data/raw"
+  interim_data: "data/interim"
+  processed_data: "data/processed"
+  checkpoints_dir: "checkpoints"
+  reports_dir: "reports"
+  metrics_dir: "reports/metrics"
+  figures_dir: "reports/figures"
+
+hardware:
+  device: "cuda"          # Tự động fallback về cpu nếu không có GPU
+  mixed_precision: true   # Bắt buộc bật fp16 cho RTX 4050 6GB VRAM
+  num_workers: 2
+  pin_memory: true
+
+data:
+  group_col: "product_id" # Cột khóa nhóm chống rò rỉ dữ liệu
+  train_ratio: 0.70
+  val_ratio: 0.15
+  test_ratio: 0.15
+  image_size: 224
+  max_text_length: 256
+  vn_word_segmenter: "underthesea" # hoặc "pyvi" / "vncorenlp"
+
+models:
+  text_backbone: "vinai/phobert-base-v2"
+  vision_backbone: "openai/clip-vit-base-patch32"
+  fusion_dim: 256
+  num_heads: 4
+  dropout: 0.2
+
+training:
+  stage1_epochs: 5
+  stage1_batch_size: 16
+  stage1_lr: 1.0e-3
+  stage2_epochs: 8
+  stage2_batch_size: 4
+  gradient_accumulation_steps: 4
+  stage2_backbone_lr: 2.0e-5
+  stage2_head_lr: 1.0e-4
+  early_stopping_patience: 3
