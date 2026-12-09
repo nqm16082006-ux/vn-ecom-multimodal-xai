@@ -1,0 +1,1946 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<repomix>
+<file_summary>
+This file is a merged representation of the repository context.
+<generated_at>2026-12-10T00:06:25+07:00</generated_at>
+<file_count>41</file_count>
+<header_text>VN E-Commerce Multimodal XAI (PhoBERT + ViT/CLIP + Cross-Attention + SHAP/Grad-CAM + FastAPI/React). Always read GEMINI.md and docs/PLAN.md first for project rules and current phase.</header_text>
+</file_summary>
+<directory_structure>
+├── .agents/
+│   └── skills/
+│       ├── ecom-data-pipeline/
+│       │   └── SKILL.md
+│       ├── multimodal-train-eval/
+│       │   └── SKILL.md
+│       ├── project-sync-repomix/
+│       │   └── SKILL.md
+│       └── xai-webapp-workflow/
+│           └── SKILL.md
+├── .pytest_cache/
+│   ├── v/
+│   │   └── cache/
+│   │       └── nodeids
+│   ├── .gitignore
+│   ├── CACHEDIR.TAG
+│   └── README.md
+├── backend/
+│   ├── tests/
+│   │   └── test_health.py
+│   ├── __init__.py
+│   ├── main.py
+│   └── schemas.py
+├── configs/
+│   └── base.yaml
+├── docs/
+│   ├── PLAN.md
+│   ├── data_collection_guide.md
+│   └── literature_review.md
+├── frontend/
+│   ├── src/
+│   │   ├── App.jsx
+│   │   ├── index.css
+│   │   └── main.jsx
+│   ├── index.html
+│   ├── package.json
+│   └── vite.config.js
+├── reports/
+│   └── metrics/
+│       └── .gitkeep
+├── scripts/
+│   ├── check_env.py
+│   ├── prepare_raw_data.py
+│   └── update_repomix.py
+├── src/
+│   ├── models/
+│   │   └── __init__.py
+│   ├── preprocessing/
+│   │   ├── __init__.py
+│   │   └── ingest.py
+│   ├── training/
+│   │   └── __init__.py
+│   ├── utils/
+│   │   ├── __init__.py
+│   │   └── config.py
+│   ├── xai/
+│   │   └── __init__.py
+│   └── __init__.py
+├── tests/
+│   └── test_ingest.py
+├── .gitignore
+├── .repomixignore
+├── GEMINI.md
+├── README.md
+├── repomix.config.json
+└── requirements.txt
+</directory_structure>
+<files>
+<file path=".agents/skills/ecom-data-pipeline/SKILL.md">
+   1 | ---
+   2 | name: ecom-data-pipeline
+   3 | description: &gt;-
+   4 |   Use this skill when collecting, cleaning, labeling, extracting behavioral features,
+   5 |   segmenting Vietnamese text for PhoBERT, or splitting multimodal e-commerce datasets
+   6 |   (Shopee, TikTok Shop) into train/val/test without data leakage.
+   7 | 
+   8 |   Hãy vận dụng kỹ năng này khi thu thập, làm sạch, gán nhãn, trích xuất các đặc trưng hành vi, phân tách văn bản tiếng Việt cho mô hình PhoBERT, hoặc phân chia các tập dữ liệu thương mại điện tử đa phương thức (Shopee, TikTok Shop) thành các tập huấn luyện/kiểm chứng/kiểm tra (train/val/test) mà không để xảy ra tình trạng rò rỉ dữ liệu.
+   9 | ---
+  10 | 
+  11 | # E-Commerce Multimodal Data Pipeline
+  12 | 
+  13 | Quy trình chuẩn bị dữ liệu đa phương thức tiếng Việt (văn bản, hình ảnh, siêu dữ liệu hành vi) cho bài toán phát hiện gian lận mô tả sản phẩm và đánh giá ảo.
+  14 | 
+  15 | ## 1. Schema dữ liệu chuẩn
+  16 | Mỗi mẫu trong `data/interim/samples.jsonl` (hoặc `.parquet`) cần bảo đảm các trường cốt lõi:
+  17 | - **Định danh &amp; Nhóm**: `sample_id`, `product_id`, `review_id`, `platform` (`shopee` | `tiktok_shop`), `category`
+  18 | - **Seller side (Quảng cáo)**: `product_title`, `product_desc`, `price`, `seller_image_paths` (list)
+  19 | - **Buyer side (Đánh giá thực tế)**: `review_text`, `rating` (1–5), `review_image_paths` (list), `timestamp`
+  20 | - **Nhãn (Labels)**: `is_fake_review` (0/1), `is_misleading_desc` (0/1)
+  21 | 
+  22 | ## 2. Các bước tiền xử lý bắt buộc
+  23 | 1. **Làm sạch văn bản tiếng Việt**:
+  24 |    - Chuẩn hóa Unicode NFC, loại bỏ HTML tag/URL thừa, giữ lại dấu câu/emoji dưới dạng thống kê trước khi làm sạch sâu.
+  25 |    - Tách từ tiếng Việt bằng `pyvi` hoặc `vncorenlp` trước khi đưa vào `vinai/phobert-base-v2`.
+  26 | 2. **Kiểm tra &amp; chuẩn hóa hình ảnh**:
+  27 |    - Kiểm tra file ảnh hợp lệ bằng `PIL.Image.open(...).verify()`, loại ảnh hỏng, lưu kích thước gốc và hash (`phash`/`md5`) để phát hiện ảnh trùng lặp (dấu hiệu review ảo).
+  28 |    - Resize/transform về chuẩn `224x224` khi nạp vào `ViT`/`CLIP`.
+  29 | 3. **Trích xuất đặc trưng hành vi (`behavioral_features`)**:
+  30 |    - Độ dài bình luận (`char_len`, `word_len`), tỷ lệ ký tự viết hoa, tỷ lệ lặp từ/emoji.
+  31 |    - Độ lệch `rating` và cảm xúc văn bản, mật độ review theo ngày của cùng `product_id` (burstiness), tỷ lệ ảnh trùng lặp giữa các review.
+  32 | 4. **Chia tập dữ liệu chống rò rỉ (Data Leakage Prevention)**:
+  33 |    - BẮT BUỘC chia theo `product_id` bằng `GroupShuffleSplit` / `StratifiedGroupKFold` (ví dụ 70% train / 15% val / 15% test).
+  34 |    - Kiểm tra khẳng định tập giao `set(train.product_id) &amp; set(test.product_id) == set()`.
+  35 | 5. **Xử lý mất cân bằng dữ liệu**:
+  36 |    - Tính phân phối lớp trên tập `train` và xuất `class_weights` hoặc cấu hình `FocalLoss`; chỉ fit `StandardScaler` trên `train`.
+  37 | 
+  38 | ## 3. Kiểm tra hoàn tất (Validation)
+  39 | - Chạy script kiểm tra schema, tỷ lệ giá trị thiếu (missing values), và xác nhận không trùng `product_id` giữa train/val/test.
+  40 | - Ghi tóm tắt thống kê dataset (số mẫu, tỷ lệ nhãn, phân bố ngành hàng) vào `docs/PLAN.md`.
+  41 | - Đọc hiểu tiêu đề, mô tả sản phẩm và nội dung bình luận của khách (kể cả tiếng lóng, từ viết tắt trên sàn TMĐT).
+</file>
+<file path=".agents/skills/multimodal-train-eval/SKILL.md">
+   1 | ---
+   2 | name: multimodal-train-eval
+   3 | description: &gt;-
+   4 |   Use this skill when implementing, training, tuning, or evaluating unimodal baselines
+   5 |   (PhoBERT, ViT/CLIP, Tabular) and the Multimodal Cross-Attention Fusion model on
+   6 |   RTX 4050 (6GB VRAM), or when running ablation studies and computing evaluation metrics.
+   7 | ---
+   8 | 
+   9 | # Multimodal Training &amp; Evaluation Workflow
+  10 | 
+  11 | Quy trình huấn luyện và đánh giá công bằng giữa các mô hình đơn phương thức và mô hình đa phương thức trên GPU 6 GB VRAM.
+  12 | 
+  13 | ## 1. Chiến lược phần cứng (RTX 4050 6GB VRAM)
+  14 | 1. Luôn bật `torch.amp.autocast('cuda', dtype=torch.float16)` và `GradScaler`.
+  15 | 2. Khởi chạy huấn luyện theo **2 giai đoạn**:
+  16 |    - **Stage 1 (Warmup Fusion Head)**: Đóng băng backbone `PhoBERT` và `CLIP/ViT`, chỉ train các lớp Linear Projection, `Cross-Attention`, Behavioral MLP và Classifier Head (`batch_size=16`, `lr=1e-3`).
+  17 |    - **Stage 2 (Fine-tuning)**: Mở khóa 2–4 transformer blocks cuối của backbone (`batch_size=4..8`, `gradient_accumulation_steps=4`, `lr=2e-5` cho backbone và `1e-4` cho fusion head).
+  18 | 3. Đặt `seed=42`, dùng `EarlyStopping` theo `val_macro_f1` hoặc `val_auc_roc`.
+  19 | 
+  20 | ## 2. Ma trận thực nghiệm bắt buộc (So sánh công bằng)
+  21 | Tất cả các mô hình phải đánh giá trên **cùng tập test cố định** (chia theo `product_id`):
+  22 | 1. **Unimodal Text**: `PhoBERT-base-v2` (chỉ văn bản mô tả + bình luận).
+  23 | 2. **Unimodal Vision**: `ViT` / `CLIP Vision` (so khớp ảnh quảng cáo vs ảnh người mua).
+  24 | 3. **Unimodal Tabular**: `XGBoost` / `LightGBM` / `MLP` trên đặc trưng hành vi.
+  25 | 4. **Multimodal Simple Concat**: PhoBERT + ViT/CLIP + Metadata nối trực tiếp (không Cross-Attention).
+  26 | 5. **Multimodal Cross-Attention (Đề xuất)**: PhoBERT + ViT/CLIP + Cross-Modal Attention + Behavioral Gated Fusion.
+  27 | 
+  28 | ## 3. Chỉ số đánh giá &amp; Lưu vết
+  29 | - Tính đủ **5 chỉ số**: `Accuracy`, `Precision`, `Recall`, `F1-score`, `AUC-ROC` (cho cả từng tác vụ `is_fake_review`, `is_misleading_desc` và trung bình).
+  30 | - Lưu metrics thành JSON/CSV trong `reports/metrics/` và vẽ Confusion Matrix + đường cong ROC để đưa thẳng vào báo cáo NCKH.
+  31 | 
+  32 | ## 4. Kiểm tra hoàn tất (Validation)
+  33 | - Chạy smoke-test 1 batch (2–4 mẫu) trên GPU trước khi train full epoch để chắc chắn không lỗi OOM (Out-of-Memory) hoặc sai shape tensor.
+  34 | - Cập nhật bảng kết quả tóm tắt và checkpoint tốt nhất vào `docs/PLAN.md`.
+</file>
+<file path=".agents/skills/project-sync-repomix/SKILL.md">
+   1 | ---
+   2 | name: project-sync-repomix
+   3 | description: &gt;-
+   4 |   Use this skill at the start or end of a work session, after completing a phase/task,
+   5 |   or before handoff to update docs/PLAN.md progress tracking and regenerate the Repomix
+   6 |   context bundle (repomix-output.xml).
+   7 | ---
+   8 | 
+   9 | # Project Progress &amp; Repomix Sync
+  10 | 
+  11 | Quy trình đồng bộ trạng thái tiến độ và đóng gói ngữ cảnh codebase giúp agent và người dùng nắm chính xác dự án đã làm đến đâu.
+  12 | 
+  13 | ## 1. Khi bắt đầu hoặc kết thúc một nhiệm vụ
+  14 | 1. Đọc `docs/PLAN.md`, tập trung vào:
+  15 |    - Mục **Trạng thái hiện tại &amp; Handoff Log**
+  16 |    - Danh sách task trong giai đoạn đang triển khai.
+  17 | 2. Cập nhật trạng thái từng hạng mục trong `docs/PLAN.md`:
+  18 |    - `[ ]`: Chưa làm
+  19 |    - `[/]`: Đang làm dở
+  20 |    - `[x]`: Đã hoàn thành và đã kiểm chứng
+  21 | 3. Ghi lại 1 dòng ngắn vào **Nhật ký phiên làm việc (Session Log)** gồm: Ngày, việc đã xong, kết quả kiểm chứng, và bước tiếp theo đề xuất. Lưu ý: Chỉ cập nhật 3 nhật ký gần nhất, xóa các nhật ký cũ hơn.
+  22 | 
+  23 | ## 2. Cập nhật gói ngữ cảnh Repomix
+  24 | 1. Kiểm tra `repomix.config.json` và `.repomixignore` để bảo đảm không đóng gói nhầm dữ liệu thô (`data/raw/`), ảnh, checkpoint nặng, hoặc `node_modules/`.
+  25 | 2. Chạy lệnh tạo lại snapshot:
+  26 |    ```powershell
+  27 |    python scripts/update_repomix.py
+  28 |    ```
+  29 |    *(Script sẽ ưu tiên gọi `npx --no-install repomix` nếu đã cài, hoặc tự động đóng gói theo cấu hình `repomix.config.json` ra file `repomix-output.xml` khi offline).*
+  30 | 3. Xác nhận file `repomix-output.xml` được cập nhật thành công và dung lượng hợp lý (thường &lt; 500 KB khi chưa có dữ liệu nặng).
+</file>
+<file path=".agents/skills/xai-webapp-workflow/SKILL.md">
+   1 | ---
+   2 | name: xai-webapp-workflow
+   3 | description: &gt;-
+   4 |   Use this skill when implementing Explainable AI modules (SHAP for text and behavioral
+   5 |   features, Grad-CAM or Attention heatmaps for images), building the FastAPI inference
+   6 |   backend, or developing and testing the React Web Demo UI.
+   7 | ---
+   8 | 
+   9 | # XAI Integration &amp; Web Demo Workflow
+  10 | 
+  11 | Quy trình tích hợp mô-đun giải thích AI (XAI) và đóng gói thành ứng dụng Web Demo (FastAPI + React).
+  12 | 
+  13 | ## 1. Mô-đun XAI (Backend Inference &amp; Explainability)
+  14 | 1. **Giải thích Văn bản &amp; Hành vi (`SHAP`)**:
+  15 |    - Dùng `SHAP` tính điểm đóng góp từng token/từ ghép tiếng Việt (sau khi ghép subword PhoBERT về lại từ hoàn chỉnh để người dùng dễ đọc).
+  16 |    - Trích top lý do hành vi kèm giá trị thực tế (ví dụ: *"Độ lệch sao đánh giá &amp; cảm xúc cao"*, *"Ảnh trùng lặp với mẫu khác"*).
+  17 |    - Hỗ trợ chế độ `fast` (Attention / Gradient×Input &lt; 1s cho Web Demo) và `deep` (`SHAP` đầy đủ cho phân tích chuyên sâu).
+  18 | 2. **Giải thích Hình ảnh (`Grad-CAM` / `Cross-Attention Heatmap`)**:
+  19 |    - Dùng `pytorch-grad-cam` (với reshape transform cho ViT) hoặc trích bản đồ Cross-Attention giữa ảnh quảng cáo và ảnh thực tế.
+  20 |    - Chuyển heatmap thành ảnh PNG overlay (alpha blending) mã hóa Base64 hoặc lưu tạm phục vụ hiển thị song song trên UI.
+  21 | 
+  22 | ## 2. Backend FastAPI (`backend/`)
+  23 | - Endpoint tối thiểu:
+  24 |   - `GET /health`: kiểm tra trạng thái model &amp; device (`cuda`/`cpu`).
+  25 |   - `GET /api/presets`: trả danh sách 5–10 sản phẩm mẫu (cả thật, đánh giá ảo, sai lệch mô tả) để demo nhanh và ổn định.
+  26 |   - `POST /api/analyze`: nhận thông tin sản phẩm + đánh giá + ảnh upload (hoặc JSON), trả về `trust_score` (0–100), xác suất từng loại gian lận, `text_attributions`, `behavioral_factors`, `heatmap_ad_b64`, `heatmap_review_b64`.
+  27 | - Bọc toàn bộ input/output bằng Pydantic schema và bật CORS phù hợp cho frontend dev server.
+  28 | 
+  29 | ## 3. Frontend React (`frontend/`)
+  30 | - Giao diện trực quan gồm 3 khu vực chính:
+  31 |   1. **Input Panel**: Nhập thông tin hoặc chọn Sample Preset; upload ảnh quảng cáo &amp; ảnh thực tế.
+  32 |   2. **Trust Score &amp; Verdict**: Điểm tin cậy (0–100), nhãn cảnh báo (Đáng tin / Nghi ngờ đánh giá ảo / Sai lệch mô tả).
+  33 |   3. **XAI Visual Inspector**:
+  34 |      - So sánh ảnh quảng cáo vs ảnh thực tế với thanh trượt bật/tắt **Heatmap**.
+  35 |      - Văn bản bình luận/mô tả được **highlight màu** theo trọng số SHAP (đỏ: tăng nghi ngờ gian lận, xanh: tăng độ tin cậy).
+  36 |      - Biểu đồ thanh ngang các dấu hiệu hành vi nổi bật.
+  37 | 
+  38 | ## 4. Kiểm tra hoàn tất (Validation)
+  39 | - Chạy test endpoint `/health` và `/api/analyze` bằng `pytest` / `TestClient` của FastAPI.
+  40 | - Kiểm tra frontend build thành công (`npm run build`) không lỗi TypeScript/JSX.
+</file>
+<file path=".gitignore">
+   1 | # Python &amp; Environments
+   2 | __pycache__/
+   3 | *.py[cod]
+   4 | *$py.class
+   5 | .venv/
+   6 | venv/
+   7 | env/
+   8 | .pytest_cache/
+   9 | .ruff_cache/
+  10 | 
+  11 | # Node / Frontend
+  12 | frontend/node_modules/
+  13 | frontend/dist/
+  14 | frontend/.vite/
+  15 | 
+  16 | # Large Datasets &amp; Model Checkpoints (do not commit binaries)
+  17 | data/raw/
+  18 | data/interim/
+  19 | data/processed/
+  20 | *.csv
+  21 | *.parquet
+  22 | *.jsonl
+  23 | *.jpg
+  24 | *.jpeg
+  25 | *.png
+  26 | *.webp
+  27 | checkpoints/
+  28 | *.pt
+  29 | *.pth
+  30 | *.bin
+  31 | *.safetensors
+  32 | *.onnx
+  33 | 
+  34 | # Logs &amp; OS
+  35 | logs/
+  36 | mlruns/
+  37 | wandb/
+  38 | .DS_Store
+  39 | Thumbs.db
+  40 | *.log
+  41 | .env
+  42 | .env.local
+  43 | 
+</file>
+<file path=".pytest_cache/.gitignore">
+   1 | # Created by pytest automatically.
+   2 | *
+</file>
+<file path=".pytest_cache/CACHEDIR.TAG">
+   1 | Signature: 8a477f597d28d172789f06886806bc55
+   2 | # This file is a cache directory tag created by pytest.
+   3 | # For information about cache directory tags, see:
+   4 | #	https://bford.info/cachedir/spec.html
+</file>
+<file path=".pytest_cache/README.md">
+   1 | # pytest cache directory #
+   2 | 
+   3 | This directory contains data from the pytest's cache plugin,
+   4 | which provides the `--lf` and `--ff` options, as well as the `cache` fixture.
+   5 | 
+   6 | **Do not** commit this to version control.
+   7 | 
+   8 | See [the docs](https://docs.pytest.org/en/stable/how-to/cache.html) for more information.
+</file>
+<file path=".pytest_cache/v/cache/nodeids">
+   1 | [
+   2 |   "backend/tests/test_health.py::test_health_handler",
+   3 |   "backend/tests/test_health.py::test_presets_handler",
+   4 |   "backend/tests/test_health.py::test_registered_routes",
+   5 |   "tests/test_ingest.py::test_mask_pii_and_hash",
+   6 |   "tests/test_ingest.py::test_merge_raw_sources_dedup_and_filter"
+   7 | ]
+</file>
+<file path=".repomixignore">
+   1 | # Repomix Ignore Patterns
+   2 | repomix-output.xml
+   3 | .git/
+   4 | .venv/
+   5 | venv/
+   6 | __pycache__/
+   7 | data/
+   8 | checkpoints/
+   9 | logs/
+  10 | reports/figures/
+  11 | frontend/node_modules/
+  12 | frontend/dist/
+  13 | *.png
+  14 | *.jpg
+  15 | *.jpeg
+  16 | *.webp
+  17 | *.gif
+  18 | *.pt
+  19 | *.pth
+  20 | *.bin
+  21 | *.safetensors
+  22 | *.onnx
+  23 | *.csv
+  24 | *.parquet
+  25 | *.jsonl
+  26 | *.zip
+  27 | *.tar.gz
+</file>
+<file path="backend/__init__.py">
+   1 | """FastAPI backend package for VN E-Commerce Multimodal XAI."""
+</file>
+<file path="backend/main.py">
+   1 | """FastAPI application entrypoint (Phase 0 scaffold)."""
+   2 | 
+   3 | from __future__ import annotations
+   4 | 
+   5 | import torch
+   6 | from fastapi import FastAPI
+   7 | from fastapi.middleware.cors import CORSMiddleware
+   8 | 
+   9 | from backend.schemas import HealthResponse, SamplePreset
+  10 | 
+  11 | app = FastAPI(
+  12 |     title="VN E-Commerce Multimodal XAI API",
+  13 |     description="API phát hiện gian lận mô tả sản phẩm và đánh giá ảo đa phương thức tiếng Việt",
+  14 |     version="0.1.0",
+  15 | )
+  16 | 
+  17 | app.add_middleware(
+  18 |     CORSMiddleware,
+  19 |     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+  20 |     allow_credentials=True,
+  21 |     allow_methods=["*"],
+  22 |     allow_headers=["*"],
+  23 | )
+  24 | 
+  25 | SAMPLE_PRESETS: list[SamplePreset] = [
+  26 |     SamplePreset(
+  27 |         id="preset_genuine_01",
+  28 |         title="Áo thun cotton 100% form rộng",
+  29 |         platform="shopee",
+  30 |         product_desc="Áo thun cotton 2 chiều dày dặn, đường may tỉ mỉ, đúng mô tả kích thước.",
+  31 |         review_text="Vải mặc mát, đường chỉ ổn so với tầm giá, giao hàng 2 ngày.",
+  32 |         rating=5,
+  33 |         expected_label="genuine",
+  34 |     ),
+  35 |     SamplePreset(
+  36 |         id="preset_misleading_01",
+  37 |         title="Túi xách da thật cao cấp",
+  38 |         platform="tiktok_shop",
+  39 |         product_desc="Cam kết da bò thật 100%, form cứng sang trọng như ảnh studio.",
+  40 |         review_text="Nhận hàng mùi nhựa nồng, da mỏng bong tróc khác hẳn ảnh quảng cáo.",
+  41 |         rating=2,
+  42 |         expected_label="misleading_desc",
+  43 |     ),
+  44 | ]
+  45 | 
+  46 | 
+  47 | @app.get("/health", response_model=HealthResponse)
+  48 | def health_check() -&gt; HealthResponse:
+  49 |     """Return service status and GPU availability."""
+  50 |     cuda_ok = torch.cuda.is_available()
+  51 |     device_name = torch.cuda.get_device_name(0) if cuda_ok else "cpu"
+  52 |     return HealthResponse(
+  53 |         status="ok",
+  54 |         device=device_name,
+  55 |         cuda_available=cuda_ok,
+  56 |         model_loaded=False,
+  57 |     )
+  58 | 
+  59 | 
+  60 | @app.get("/api/presets", response_model=list[SamplePreset])
+  61 | def list_presets() -&gt; list[SamplePreset]:
+  62 |     """Return built-in sample presets so the Web Demo works offline."""
+  63 |     return SAMPLE_PRESETS
+</file>
+<file path="backend/schemas.py">
+   1 | """Pydantic schemas for FastAPI endpoints."""
+   2 | 
+   3 | from __future__ import annotations
+   4 | 
+   5 | from pydantic import BaseModel, Field
+   6 | 
+   7 | 
+   8 | class HealthResponse(BaseModel):
+   9 |     status: str = Field(..., description="Trạng thái dịch vụ API")
+  10 |     device: str = Field(..., description="Thiết bị suy luận hiện tại (cuda hoặc cpu)")
+  11 |     cuda_available: bool = Field(..., description="GPU CUDA có khả dụng hay không")
+  12 |     model_loaded: bool = Field(..., description="Trọng số mô hình đã nạp hay chưa")
+  13 | 
+  14 | 
+  15 | class SamplePreset(BaseModel):
+  16 |     id: str
+  17 |     title: str
+  18 |     platform: str
+  19 |     product_desc: str
+  20 |     review_text: str
+  21 |     rating: int = Field(..., ge=1, le=5)
+  22 |     expected_label: str
+</file>
+<file path="backend/tests/test_health.py">
+   1 | """Smoke tests for FastAPI backend endpoints and schemas."""
+   2 | 
+   3 | from __future__ import annotations
+   4 | 
+   5 | from backend.main import app, health_check, list_presets
+   6 | from backend.schemas import HealthResponse, SamplePreset
+   7 | 
+   8 | 
+   9 | def test_registered_routes() -&gt; None:
+  10 |     paths = {route.path for route in app.routes}
+  11 |     assert "/health" in paths
+  12 |     assert "/api/presets" in paths
+  13 | 
+  14 | 
+  15 | def test_health_handler() -&gt; None:
+  16 |     payload = health_check()
+  17 |     assert isinstance(payload, HealthResponse)
+  18 |     assert payload.status == "ok"
+  19 |     assert isinstance(payload.cuda_available, bool)
+  20 |     assert len(payload.device) &gt; 0
+  21 | 
+  22 | 
+  23 | def test_presets_handler() -&gt; None:
+  24 |     presets = list_presets()
+  25 |     assert isinstance(presets, list)
+  26 |     assert len(presets) &gt;= 2
+  27 |     assert all(isinstance(item, SamplePreset) for item in presets)
+</file>
+<file path="configs/base.yaml">
+   1 | # Cấu hình chung cho toàn bộ pipeline VN E-Commerce Multimodal XAI
+   2 | project:
+   3 |   name: "vn-ecom-multimodal-xai"
+   4 |   seed: 42
+   5 | 
+   6 | paths:
+   7 |   raw_data: "data/raw"
+   8 |   interim_data: "data/interim"
+   9 |   processed_data: "data/processed"
+  10 |   checkpoints_dir: "checkpoints"
+  11 |   reports_dir: "reports"
+  12 |   metrics_dir: "reports/metrics"
+  13 |   figures_dir: "reports/figures"
+  14 | 
+  15 | hardware:
+  16 |   device: "cuda"          # Tự động fallback về cpu nếu không có GPU
+  17 |   mixed_precision: true   # Bắt buộc bật fp16 cho RTX 4050 6GB VRAM
+  18 |   num_workers: 2
+  19 |   pin_memory: true
+  20 | 
+  21 | data:
+  22 |   group_col: "product_id" # Cột khóa nhóm chống rò rỉ dữ liệu
+  23 |   train_ratio: 0.70
+  24 |   val_ratio: 0.15
+  25 |   test_ratio: 0.15
+  26 |   image_size: 224
+  27 |   max_text_length: 256
+  28 |   vn_word_segmenter: "underthesea" # hoặc "pyvi" / "vncorenlp"
+  29 | 
+  30 | models:
+  31 |   text_backbone: "vinai/phobert-base-v2"
+  32 |   vision_backbone: "openai/clip-vit-base-patch32"
+  33 |   fusion_dim: 256
+  34 |   num_heads: 4
+  35 |   dropout: 0.2
+  36 | 
+  37 | training:
+  38 |   stage1_epochs: 5
+  39 |   stage1_batch_size: 16
+  40 |   stage1_lr: 1.0e-3
+  41 |   stage2_epochs: 8
+  42 |   stage2_batch_size: 4
+  43 |   gradient_accumulation_steps: 4
+  44 |   stage2_backbone_lr: 2.0e-5
+  45 |   stage2_head_lr: 1.0e-4
+  46 |   early_stopping_patience: 3
+</file>
+<file path="docs/data_collection_guide.md">
+   1 | # Hướng dẫn Thu thập &amp; Hợp nhất Dữ liệu Thô (Phase 1 — Nội dung 3)
+   2 | 
+   3 | &gt; Tài liệu này quy định **con số cụ thể cần thu thập ở từng sàn (Shopee &amp; TikTok Shop)**, **cách chọn sản phẩm**, **cách lấy đủ 30 đánh giá kèm ảnh cho mỗi sản phẩm** và **cách gom dữ liệu về định dạng chuẩn** (`data/interim/samples.jsonl`).
+   4 | 
+   5 | ---
+   6 | 
+   7 | ## 1. Chốt chỉ tiêu số lượng cần thu thập
+   8 | 
+   9 | Mục tiêu đề tài là **5.000–10.000 mẫu** (mỗi mẫu = 1 cặp `Sản phẩm + 1 Đánh giá có kèm ảnh`).
+  10 | Để vừa đạt chuẩn khoa học, vừa kịp tiến độ và train ổn định trên RTX 4050 6GB VRAM, ta chốt **mốc chuẩn: 6.000 mẫu** (từ **200 sản phẩm**, mỗi sản phẩm lấy **30 đánh giá có ảnh**).
+  11 | 
+  12 | *(Nếu có thêm thời gian làm dày dữ liệu lên 8.000–10.000 mẫu, chỉ cần nâng lên 40–50 đánh giá/sản phẩm hoặc tăng lên 270–330 sản phẩm theo đúng tỷ lệ bên dưới).*
+  13 | 
+  14 | ### 1.1. Chia chỉ tiêu theo Sàn (Shopee 60% — TikTok Shop 40%)
+  15 | 
+  16 | | Sàn TMĐT | Tỷ lệ | Số sản phẩm cần lấy | Số đánh giá có ảnh / SP | Tổng số mẫu thu được |
+  17 | | :--- | :---: | :---: | :---: | :---: |
+  18 | | **Shopee** | 60% | **120 sản phẩm** | 30 đánh giá / SP | **3.600 mẫu** |
+  19 | | **TikTok Shop** | 40% | **80 sản phẩm** | 30 đánh giá / SP | **2.400 mẫu** |
+  20 | | **Tổng cộng** | **100%** | **200 sản phẩm** | **30 đánh giá / SP** | **6.000 mẫu** |
+  21 | 
+  22 | &gt; **Tại sao Shopee 60% – TikTok Shop 40%?**
+  23 | &gt; Shopee có lượng đánh giá kèm ảnh thực tế dày và ổn định hơn để lấy đủ 30 review/sản phẩm, đồng thời có sẵn nguồn nghiên cứu mở (`ViMRHP`) để đối chiếu/bổ trợ. TikTok Shop đặc trưng bởi video/ảnh livestream và nhiều sản phẩm giá rẻ dễ sai lệch mô tả, giữ tỷ trọng 40% (2.400 mẫu) giúp mô hình học tốt cả hai sàn.
+  24 | 
+  25 | ### 1.2. Chia chỉ tiêu theo Ngành hàng (trong 200 sản phẩm)
+  26 | 
+  27 | | Ngành hàng (`category`) | Tỷ lệ | Số SP Shopee | Số SP TikTok Shop | Tổng số SP | Tổng số mẫu (×30) |
+  28 | | :--- | :---: | :---: | :---: | :---: | :---: |
+  29 | | **Thời trang** (`thoi_trang`: áo khoác, váy, túi, giày) | 40% | 48 SP | 32 SP | **80 SP** | **2.400 mẫu** |
+  30 | | **Phụ kiện công nghệ &amp; Gia dụng** (`phu_kien_cong_nghe`, `gia_dung`) | 35% | 42 SP | 28 SP | **70 SP** | **2.100 mẫu** |
+  31 | | **Mỹ phẩm / Chăm sóc cá nhân** (`my_pham`) | 25% | 30 SP | 20 SP | **50 SP** | **1.500 mẫu** |
+  32 | | **Tổng cộng** | **100%** | **120 SP** | **80 SP** | **200 SP** | **6.000 mẫu** |
+  33 | 
+  34 | ### 1.3. Chia chỉ tiêu theo Nhóm sản phẩm (để không bị lệch nhãn)
+  35 | 
+  36 | Nếu chỉ lấy ngẫu nhiên các sản phẩm bán chạy nhất, gần như 90% mẫu sẽ là hàng tốt, mô hình sẽ không học được gian lận. Do đó **200 sản phẩm** bắt buộc chia thành **3 nhóm** như sau:
+  37 | 
+  38 | | Nhóm sản phẩm | Tỷ lệ | Shopee | TikTok Shop | Tổng SP | Tổng mẫu | Cách lấy review trong mỗi sản phẩm |
+  39 | | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+  40 | | **Nhóm A: Shop uy tín / Chuẩn mô tả** | 40% | 48 SP | 32 SP | **80 SP** | **2.400** | 25 review 4–5★ có ảnh + 5 review 1–3★ có ảnh |
+  41 | | **Nhóm B: Nghi sai lệch mô tả ("Treo đầu dê...")** | 35% | 42 SP | 28 SP | **70 SP** | **2.100** | 18–20 review 1–3★ có ảnh + 10–12 review 4–5★ có ảnh |
+  42 | | **Nhóm C: Nghi đánh giá ảo / Seeding** | 25% | 30 SP | 20 SP | **50 SP** | **1.500** | 20 review 5★ nghi seeding có ảnh + 10 review khác |
+  43 | 
+  44 | ---
+  45 | 
+  46 | ## 2. Cách tìm và chọn đúng sản phẩm trên Shopee &amp; TikTok Shop
+  47 | 
+  48 | ### 2.1. Điều kiện tối thiểu để chọn 1 sản phẩm đưa vào bộ dữ liệu
+  49 | Một sản phẩm hợp lệ phải thỏa **đồng thời 3 điều kiện**:
+  50 | 1. Có **tối thiểu 30 đánh giá trong tab "Có hình ảnh / Có media"** (để đủ 30 mẫu/sản phẩm, tránh chọn sản phẩm quá ít review có ảnh).
+  51 | 2. Có **mô tả sản phẩm rõ ràng** (chất liệu, kích thước, dung lượng, công dụng...) và **ít nhất 2 ảnh quảng cáo** của người bán.
+  52 | 3. Không trùng sản phẩm đã lấy trước đó (khác `product_id`, ưu tiên khác shop để dữ liệu đa dạng).
+  53 | 
+  54 | ### 2.2. Mẹo tìm nhanh từng nhóm sản phẩm
+  55 | 1. **Tìm Nhóm A (Hàng thật, đánh giá thật — 80 SP)**:
+  56 |    - Lọc theo **Shopee Mall / Yêu thích+** hoặc **TikTok Shop Mall / Uy tín cao**.
+  57 |    - Điểm sản phẩm từ **4.8★–5.0★**, lượt bán cao, đọc lướt 3–5 ảnh người mua thấy khớp với ảnh quảng cáo.
+  58 | 2. **Tìm Nhóm B (Sai lệch mô tả — 70 SP)**:
+  59 |    - Tìm các sản phẩm giá rẻ bất thường so với mặt bằng (ví dụ áo dạ tweet 99k, tai nghe ANC 79k, túi da "cao cấp" 65k), hoặc các sản phẩm có điểm trung bình **3.2★–4.3★**.
+  60 |    - Vào phần đánh giá -&gt; bấm lọc **1 Sao, 2 Sao, 3 Sao** kết hợp **Có hình ảnh**. Nếu thấy người mua chụp ảnh hàng mỏng/nhăn/khác mẫu kèm phản ánh *"không giống hình", "treo đầu dê", "sai chất liệu"* -&gt; chọn ngay sản phẩm đó.
+  61 |    - **Lưu ý quan trọng**: Vẫn phải lấy kèm 10–12 review 4–5★ có ảnh của chính sản phẩm đó (vì tập test cần phân biệt review khen/chê trên cùng loại sản phẩm, không để mô hình học mẹo chỉ dựa vào `product_id`).
+  62 | 3. **Tìm Nhóm C (Đánh giá ảo / Seeding — 50 SP)**:
+  63 |    - Tìm sản phẩm mới đăng nhưng lượt đánh giá 5★ tăng dồn dập cùng 1–2 ngày, hoặc shop bán giá rẻ kèm câu chữ khen lặp đi lặp lại.
+  64 |    - Dấu hiệu nhận diện nhanh khi lướt tab 5★ có ảnh: nhiều tài khoản đăng ảnh chụp màn hình, ảnh phong cảnh/mờ tối không rõ sản phẩm, ảnh trùng nhau, hoặc ảnh lấy từ chính ảnh quảng cáo của shop.
+  65 | 
+  66 | ---
+  67 | 
+  68 | ## 3. Cách thu thập thực tế (Không cần copy-paste tay từng dòng)
+  69 | 
+  70 | ### Nguyên tắc An toàn &amp; Pháp lý
+  71 | - Tuyệt đối không viết bot vượt CAPTCHA hay giả mạo đăng nhập.
+  72 | - Không lưu thông tin cá nhân người mua (`ingest.py` tự băm `user_id` và che SĐT/email).
+  73 | 
+  74 | ### Hai cách lấy dữ liệu hợp lệ (có thể kết hợp)
+  75 | 
+  76 | #### Cách A — Xuất từ trình duyệt thật khi bạn lướt xem sản phẩm (Áp dụng cho cả TikTok Shop &amp; Shopee)
+  77 | 1. Mở trình duyệt Chrome/Edge bằng tài khoản bình thường của bạn.
+  78 | 2. Bấm `F12` -&gt; chọn tab **Network** -&gt; bật tích **Preserve log** (nếu cần) -&gt; lọc theo **Fetch/XHR**.
+  79 | 3. Mở từng sản phẩm đã chọn ở Mục 2:
+  80 |    - Lưu thông tin sản phẩm (tên, mô tả, giá, ảnh quảng cáo) vào file `products.csv` hoặc `products.jsonl`.
+  81 |    - Kéo xuống phần đánh giá -&gt; bấm bộ lọc **Có hình ảnh** -&gt; bấm qua trang 1, 2, 3... (hoặc cuộn để tải đủ ~30 đánh giá theo tỷ lệ sao ở Bảng 1.3).
+  82 | 4. Chuột phải vào danh sách request trong tab Network -&gt; chọn **Save all as HAR with content**, lưu vào `data/raw/har_exports/shopee/` hoặc `data/raw/har_exports/tiktok_shop/`.
+  83 | 5. Dùng script tách JSON từ file `.har` (có thể viết thêm khi bạn bắt đầu xuất các file `.har` đầu tiên) để gom tự động toàn bộ review và tải ảnh về `data/raw/images/`.
+  84 | 
+  85 | #### Cách B — Tận dụng bộ dữ liệu mở `ViMRHP` cho phần Shopee (Rút ngắn mạnh thời gian thu thập)
+  86 | - Bộ dữ liệu nghiên cứu mở **`ViMRHP`** (`trucmtnguyen/ViMRHP` trên HuggingFace) có sẵn dữ liệu đánh giá Shopee kèm ảnh thuộc 4 ngành hàng (*Electronic, Fashion, HomeLifestyle, HealthBeauty*).
+  87 | - Bạn có thể lấy **120 sản phẩm Shopee (3.600 mẫu)** từ `ViMRHP` (hoặc lấy một phần từ `ViMRHP` + phần còn lại tự xuất từ Shopee mới), sau đó tập trung tự xuất **80 sản phẩm TikTok Shop (2.400 mẫu)** qua trình duyệt để bảo đảm tính cập nhật và có đủ cả 2 sàn.
+  88 | 
+  89 | ---
+  90 | 
+  91 | ## 4. Cấu trúc lưu trữ dữ liệu thô (`data/raw/`)
+  92 | 
+  93 | ```text
+  94 | data/
+  95 | ├── labeling_guide.md
+  96 | ├── raw/
+  97 | │   ├── shopee/
+  98 | │   │   ├── products.csv          # Thông tin sản phẩm (product_id, title, desc, price, category, seller_images)
+  99 | │   │   └── reviews.jsonl         # Đánh giá kèm review_images, rating, timestamp
+ 100 | │   ├── tiktok_shop/
+ 101 | │   │   ├── products.csv
+ 102 | │   │   └── reviews.jsonl
+ 103 | │   ├── har_exports/
+ 104 | │   │   ├── shopee/               # Các file .har xuất từ Shopee
+ 105 | │   │   └── tiktok_shop/          # Các file .har xuất từ TikTok Shop
+ 106 | │   └── images/
+ 107 | │       ├── seller/               # Ảnh quảng cáo của người bán
+ 108 | │       └── buyer/                # Ảnh chụp thực tế của người mua
+ 109 | └── interim/
+ 110 |     └── samples.jsonl             # Dữ liệu hợp nhất chuẩn hóa (đầu ra của pipeline)
+ 111 | ```
+ 112 | 
+ 113 | ### Quy ước các cột dữ liệu thô (`ingest.py` tự nhận diện)
+ 114 | - **Sản phẩm**: `product_id` (hoặc `itemid`, `item_id`), `product_title` (hoặc `title`, `name`), `product_desc` (hoặc `description`, `desc`), `price`, `category`, `seller_image_paths` (hoặc `seller_images`, `product_images`).
+ 115 | - **Đánh giá**: `review_id` (hoặc `cmtid`, `comment_id`), `user_id` (hoặc `userid`, `author_id`), `review_text` (hoặc `comment`, `content`), `rating` (hoặc `rating_star`, `stars`), `review_image_paths` (hoặc `review_images`, `images`), `timestamp` (hoặc `ctime`, `created_at`).
+ 116 | - **Nhãn (nếu đã gán)**: `is_fake_review`, `is_misleading_desc` (nếu chưa gán thì để trống/`null` rồi gán theo [labeling_guide.md](file:///e:/Project/vn-ecom-multimodal-xai/data/labeling_guide.md)).
+ 117 | 
+ 118 | ---
+ 119 | 
+ 120 | ## 5. Lịch thu thập chia nhỏ theo từng đợt (tránh quá tải)
+ 121 | 
+ 122 | Thay vì gom 1 lần 6.000 mẫu dễ nản và dễ sai sót, nên chia thành **4 đợt** (mỗi đợt ~50 sản phẩm = **1.500 mẫu**):
+ 123 | - **Đợt 1 (1.500 mẫu — Thử nghiệm &amp; Kiểm tra pipeline)**: 30 SP Shopee + 20 SP TikTok Shop (đủ cả 3 nhóm A, B, C) -&gt; Chạy `prepare_raw_data.py` hợp nhất và gán nhãn thử 200 mẫu đầu để kiểm tra quy tắc gán nhãn.
+ 124 | - **Đợt 2 (1.500 mẫu — Ngành Thời trang)**: 30 SP Shopee + 20 SP TikTok Shop.
+ 125 | - **Đợt 3 (1.500 mẫu — Ngành Phụ kiện công nghệ &amp; Gia dụng)**: 30 SP Shopee + 20 SP TikTok Shop.
+ 126 | - **Đợt 4 (1.500 mẫu — Ngành Mỹ phẩm &amp; Bù phần thiếu)**: 30 SP Shopee + 20 SP TikTok Shop -&gt; Chốt mốc **6.000 mẫu** (200 sản phẩm).
+ 127 | 
+ 128 | ---
+ 129 | 
+ 130 | ## 6. Lệnh chạy chuẩn hóa &amp; hợp nhất dữ liệu
+ 131 | 
+ 132 | ### Chạy thử với dữ liệu giả lập (kiểm tra pipeline ngay)
+ 133 | ```powershell
+ 134 | .\.venv\Scripts\python.exe scripts\prepare_raw_data.py --generate-demo
+ 135 | ```
+ 136 | 
+ 137 | ### Hợp nhất dữ liệu thật từ Shopee &amp; TikTok Shop
+ 138 | ```powershell
+ 139 | .\.venv\Scripts\python.exe scripts\prepare_raw_data.py `
+ 140 |   --input data\raw\shopee\reviews.jsonl data\raw\tiktok_shop\reviews.jsonl `
+ 141 |   --products data\raw\shopee\products.csv data\raw\tiktok_shop\products.csv `
+ 142 |   --output data\interim\samples.jsonl
+ 143 | ```
+ 144 | 
+ 145 | Kết quả tạo ra `data/interim/samples.jsonl` đã tự động:
+ 146 | - Chuẩn hóa toàn bộ trường về 1 schema thống nhất theo [labeling_guide.md](file:///e:/Project/vn-ecom-multimodal-xai/data/labeling_guide.md).
+ 147 | - Lọc bỏ mẫu thiếu ảnh quảng cáo / ảnh đánh giá và loại bản ghi trùng lặp.
+ 148 | - Băm `user_id` thành `user_hash` và che SĐT / email / link trong văn bản.
+</file>
+<file path="docs/literature_review.md">
+   1 | # Tổng quan nghiên cứu (Literature Review) — Nội dung 1
+   2 | 
+   3 | &gt; **Đề tài**: *Nghiên cứu phát triển mô hình học sâu đa phương thức kết hợp trí tuệ nhân tạo giải thích (XAI) trong phát hiện gian lận mô tả sản phẩm và đánh giá ảo trên sàn thương mại điện tử tiếng Việt*
+   4 | 
+   5 | ---
+   6 | 
+   7 | ## 1. Tổng quan bài toán phát hiện gian lận trên sàn TMĐT
+   8 | 
+   9 | Hoạt động gian lận thông tin trên các sàn thương mại điện tử (Shopee, TikTok Shop, Lazada) tập trung vào hai hành vi cốt lõi:
+  10 | 1. **Đánh giá ảo (Fake / Spam Reviews)**: Các bình luận được tạo có tổ chức (seeding, review farm, bot hoặc nội dung sinh bởi LLM) nhằm thổi phồng điểm uy tín gian hàng hoặc hạ bệ đối thủ.
+  11 | 2. **Sai lệch mô tả sản phẩm (Misleading Product Description — "Treo đầu dê bán thịt chó")**: Người bán sử dụng hình ảnh quảng cáo trau chuốt hoặc mô tả thổi phồng (ví dụ chất liệu cao cấp, hàng chính hãng, form chuẩn) khác xa với sản phẩm thực tế mà người mua nhận được.
+  12 | 
+  13 | ### Nghiên cứu tại Việt Nam &amp; Khoảng trống hiện tại
+  14 | Đối với tiếng Việt, các nghiên cứu tiêu biểu gần đây xoay quanh bộ dữ liệu **ViSpamReviews** (Dinh et al., 2022) và **ViSpamReviews v2** (Luu et al.):
+  15 | - **ViSpamReviews v1** thiết lập bài toán phát hiện đánh giá rác trên sàn TMĐT Việt Nam (nhị phân và đa lớp), trong đó **PhoBERT** đạt kết quả tốt nhất trong nhóm mô hình chỉ dùng văn bản (~86.89% macro-F1 nhị phân và ~72.17% đa lớp).
+  16 | - **ViSpamReviews v2** bổ sung siêu dữ liệu (danh mục sản phẩm, thuộc tính phụ trợ) kết hợp cùng PhoBERT, cải thiện hiệu năng lên ~87.22% macro-F1 nhị phân và ~73.49% độ chính xác đa lớp.
+  17 | 
+  18 | **Hạn chế còn tồn tại**: Các nghiên cứu tiếng Việt hiện nay chủ yếu xử lý **đơn phương thức (chỉ văn bản đánh giá)** hoặc **văn bản + metadata cơ bản**, chưa khai thác:
+  19 | - Đối chiếu chéo giữa **thông tin người bán (mô tả + ảnh quảng cáo)** và **phản hồi người mua (bình luận + ảnh chụp thực tế)**;
+  20 | - Tín hiệu **hành vi theo thời gian/trùng lặp ảnh**;
+  21 | - Cơ chế **AI giải thích (XAI)** để chỉ ra bằng chứng cụ thể cho người tiêu dùng và quản trị viên sàn.
+  22 | 
+  23 | ---
+  24 | 
+  25 | ## 2. Kiểm chứng tính nhất quán đa phương thức (Cross-Modal Consistency)
+  26 | 
+  27 | Trong thương mại điện tử hiện đại, người mua thường đính kèm ảnh chụp thực tế khi đánh giá. Các khảo sát gần đây về phát hiện đánh giá ảo chỉ ra 3 nhóm đặc trưng bổ trợ lẫn nhau:
+  28 | - **Ngữ nghĩa văn bản (Textual Modality)**: Phát hiện văn phong sáo rỗng, lặp cấu trúc, cảm xúc thổi phồng hoặc mâu thuẫn giữa nội dung khen/chê và số sao.
+  29 | - **Thị giác (Visual Modality)**: Nhận diện ảnh mạng/ảnh studio sao chép lại, ảnh mờ không liên quan sản phẩm, hoặc sự khác biệt chất liệu/kiểu dáng so với ảnh quảng cáo.
+  30 | - **Hành vi &amp; Thời gian (Behavioral Metadata)**: Độ bùng nổ đánh giá trong thời gian ngắn (*burstiness*), độ lệch giữa số sao (`rating`) và sắc thái bình luận, tần suất lặp từ/emoji, tỷ lệ trùng lặp ảnh giữa nhiều tài khoản.
+  31 | 
+  32 | ### Các chiến lược hợp nhất đặc trưng (Multimodal Fusion)
+  33 | 1. **Hợp nhất sớm (Early Fusion)**: Nối trực tiếp vector đặc trưng văn bản, ảnh và hành vi thành một vector lớn rồi đưa vào bộ phân loại (MLP/XGBoost). Đơn giản nhưng khó mô hình hóa tương tác chi tiết giữa từng từ khóa mô tả và vùng ảnh tương ứng.
+  34 | 2. **Hợp nhất muộn (Late Fusion)**: Huấn luyện mô hình riêng cho từng nhánh rồi tổng hợp xác suất đầu ra. Dễ cài đặt nhưng bỏ qua tương quan chéo ở tầng đặc trưng.
+  35 | 3. **Hợp nhất trung gian với cơ chế chú ý chéo (Intermediate Fusion + Cross-Attention)**: Sử dụng Cross-Modal Attention để đối chiếu trực tiếp từng cụm từ trong mô tả/bình luận với từng vùng (*patch*) trên ảnh quảng cáo/ảnh người mua. Đây là kiến trúc trọng tâm được lựa chọn cho đề tài.
+  36 | 
+  37 | ---
+  38 | 
+  39 | ## 3. Các mô hình nền tảng được lựa chọn
+  40 | 
+  41 | ### 3.1. Mô hình ngôn ngữ tiếng Việt: PhoBERT (`vinai/phobert-base-v2`)
+  42 | - **Giới thiệu**: PhoBERT (Nguyen &amp; Nguyen, EMNLP 2020) là mô hình ngôn ngữ đơn ngữ quy mô lớn dành riêng cho tiếng Việt, huấn luyện theo kiến trúc RoBERTa.
+  43 | - **Ưu điểm**: Nắm bắt tốt ngữ nghĩa tiếng Việt, từ ghép và ngữ cảnh bình luận TMĐT (kể cả tiếng lóng, viết tắt sau khi chuẩn hóa).
+  44 | - **Yêu cầu kỹ thuật bắt buộc**: PhoBERT dùng từ điển mức từ ghép có dấu gạch dưới (`sản_phẩm`, `chất_lượng`), do đó **bắt buộc phải tách từ tiếng Việt** (`underthesea`, `pyvi` hoặc `vncorenlp`) trước khi tokenize.
+  45 | 
+  46 | ### 3.2. Mô hình thị giác &amp; thị giác–ngôn ngữ: ViT &amp; CLIP
+  47 | - **Vision Transformer — ViT** (Dosovitskiy et al., ICLR 2021): Chia ảnh thành chuỗi các mảnh (*patches* kích thước 16×16 hoặc 32×32) và xử lý bằng Transformer Encoder, giúp giữ lại thông tin không gian (*patch tokens*) phục vụ Cross-Attention và trực quan hóa Heatmap.
+  48 | - **CLIP** (Radford et al., ICML 2021): Học không gian biểu diễn chung giữa ảnh và văn bản thông qua học tương phản (*Contrastive Learning*) trên 400 triệu cặp ảnh–chú thích. Trong đề tài, bộ mã hóa ảnh của CLIP/ViT cung cấp đặc trưng thị giác giàu ngữ nghĩa để so khớp chéo ảnh quảng cáo – ảnh thực tế và chiếu về cùng không gian ẩn với PhoBERT.
+  49 | 
+  50 | ---
+  51 | 
+  52 | ## 4. Trí tuệ nhân tạo có khả năng giải thích (Explainable AI — XAI)
+  53 | 
+  54 | Để mô hình không hoạt động như "hộp đen", đề tài kết hợp hai phương pháp XAI bổ trợ theo từng dạng dữ liệu:
+  55 | 1. **SHAP — SHapley Additive exPlanations** (Lundberg &amp; Lee, NeurIPS 2017):
+  56 |    - Dựa trên lý thuyết trò chơi hợp tác (giá trị Shapley), bảo đảm các tính chất toán học chặt chẽ (*Local Accuracy, Missingness, Consistency*).
+  57 |    - Ứng dụng trong đề tài: Tính mức độ đóng góp dương/âm của từng **từ/cụm từ tiếng Việt** (sau khi gom trọng số từ subword của PhoBERT về từ hoàn chỉnh) và từng **đặc trưng hành vi** (như độ lệch sao, ảnh trùng, mật độ review).
+  58 | 2. **Grad-CAM &amp; Cross-Attention Heatmap** (Selvaraju et al., ICCV 2017):
+  59 |    - Dùng gradient chảy vào tầng biểu diễn cuối (hoặc bản đồ chú ý trên patch tokens của ViT/CLIP) để tạo **bản đồ nhiệt trực quan**.
+  60 |    - Ứng dụng trong đề tài: Khoanh vùng trực tiếp trên ảnh quảng cáo và ảnh người mua những chi tiết gây nghi ngờ sai lệch (ví dụ bề mặt vải, logo, đường may, lỗi sản phẩm).
+  61 | 
+  62 | ---
+  63 | 
+  64 | ## 5. So sánh tổng hợp &amp; Đóng góp dự kiến của đề tài
+  65 | 
+  66 | | Hướng tiếp cận | Văn bản tiếng Việt | Ảnh QC vs Ảnh thực tế | Hành vi | Giải thích (XAI) |
+  67 | | :--- | :---: | :---: | :---: | :---: |
+  68 | | Bộ lọc từ khóa / Heuristic | Cơ bản | Không | Cơ bản | Luật thủ công |
+  69 | | ViSpamReviews v1 (Dinh et al., 2022) | PhoBERT | Không | Không | Không |
+  70 | | ViSpamReviews v2 (Luu et al.) | PhoBERT | Không | Metadata cơ bản | Không |
+  71 | | **Đề xuất của đề tài (2027)** | **PhoBERT-v2** | **ViT/CLIP + Cross-Attention** | **Behavioral Gated Fusion** | **SHAP + Grad-CAM Heatmap** |
+  72 | 
+  73 | **Giá trị đóng góp chính**:
+  74 | 1. Xây dựng bộ dữ liệu đa phương thức tiếng Việt gán nhãn song song cho cả **đánh giá ảo** và **sai lệch mô tả** (quy mô 5.000–10.000 mẫu).
+  75 | 2. Thiết kế kiến trúc hợp nhất chéo `PhoBERT + ViT/CLIP + Cross-Attention + Behavioral MLP` tối ưu được trên GPU tầm trung (RTX 4050 6GB VRAM).
+  76 | 3. Tích hợp giải thích đa phương thức (SHAP + Heatmap) lên Web Demo giúp kiểm chứng trực tiếp từng quyết định cảnh báo.
+  77 | 
+  78 | ---
+  79 | 
+  80 | ## 6. Tài liệu tham khảo chính
+  81 | 
+  82 | 1. Nguyen, D. Q., &amp; Nguyen, A. T. (2020). *PhoBERT: Pre-trained language models for Vietnamese*. Findings of the Association for Computational Linguistics: EMNLP 2020, 1037–1042.
+  83 | 2. Dinh, C. V., Luu, S. T., &amp; Nguyen, A. G. (2022). *Detecting Spam Reviews on Vietnamese E-commerce Websites*. ACIIDS 2022 (`arXiv:2207.14636`).
+  84 | 3. Luu, S. T., et al. *Metadata Integration for Spam Reviews Detection on Vietnamese E-commerce Websites* (ViSpamReviews v2).
+  85 | 4. Dosovitskiy, A., et al. (2021). *An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale*. ICLR 2021.
+  86 | 5. Radford, A., et al. (2021). *Learning Transferable Visual Models From Natural Language Supervision*. ICML 2021.
+  87 | 6. Lundberg, S. M., &amp; Lee, S. I. (2017). *A Unified Approach to Interpreting Model Predictions*. NeurIPS 2017.
+  88 | 7. Selvaraju, R. R., et al. (2017). *Grad-CAM: Visual Explanations from Deep Networks via Gradient-Based Localization*. ICCV 2017.
+</file>
+<file path="docs/PLAN.md">
+   1 | # Master Plan &amp; Progress Tracker — VN E-Commerce Multimodal XAI
+   2 | 
+   3 | &gt; **Đề tài KH&amp;CN Sinh viên năm 2027**
+   4 | &gt; **Tên đề tài**: Nghiên cứu phát triển mô hình học sâu đa phương thức kết hợp trí tuệ nhân tạo giải thích (XAI) trong phát hiện gian lận mô tả sản phẩm và đánh giá ảo trên sàn thương mại điện tử tiếng Việt
+   5 | 
+   6 | ---
+   7 | 
+   8 | ## Trạng thái hiện tại &amp; Handoff Log
+   9 | 
+  10 | - **Giai đoạn hiện tại**: `Phase 1 — Nghiên cứu tổng quan &amp; Xây dựng bộ dữ liệu (Nội dung 1 &amp; 2)`
+  11 | - **Tiến độ tổng thể**: Đã hoàn tất Phase 0 và **3 nội dung đầu của Phase 1**: tổng quan nghiên cứu (`docs/literature_review.md`), hướng dẫn gán nhãn (`data/labeling_guide.md`), tài liệu hướng dẫn thu thập/hợp nhất dữ liệu (`docs/data_collection_guide.md`) kèm pipeline code `src/preprocessing/ingest.py` + `scripts/prepare_raw_data.py` đã chạy kiểm chứng (`5 passed`).
+  12 | - **Môi trường phần cứng/phần mềm đã kiểm tra**:
+  13 |   - Windows | Git `2.53.0` | Node.js `v24.19.0` | `.venv` Python `3.13.14`
+  14 |   - GPU: `NVIDIA GeForce RTX 4050 Laptop GPU` (6141 MiB VRAM) — `torch.cuda.is_available() == True`
+  15 |   - GitHub Remote: `https://github.com/nqm16082006-ux/vn-ecom-multimodal-xai.git` (nhánh `main`)
+  16 | - **Bước tiếp theo ngay (Next Action)**:
+  17 |   1. **Phase 1 (Các bước tiền xử lý còn lại)**: Làm sạch văn bản &amp; tách từ tiếng Việt cho PhoBERT (`underthesea` / `pyvi`), kiểm tra &amp; hash ảnh (`phash`/`md5`) phát hiện trùng lặp, trích xuất đặc trưng hành vi + cài đặt 4 heuristic rules (`F1`, `F2`, `F3`, `M1`), chia `train/val/test` theo `product_id` và tính `class_weights`.
+  18 | 
+  19 | ### Nhật ký phiên làm việc (Session Log)
+  20 | | Ngày | Nội dung đã hoàn thành | Kiểm chứng | Bước tiếp theo |
+  21 | | :--- | :--- | :--- | :--- |
+  22 | | 2026-11-25 | Khởi tạo `.git`, `GEMINI.md`, 4 skills trong `.agents/skills/`, `docs/PLAN.md`, `repomix.config.json`, `.repomixignore`, `scripts/update_repomix.py` | Đã chạy `update_repomix.py` tạo `repomix-output.xml` | Cài đặt venv Python + PyTorch CUDA và dựng khung code `backend/` + `frontend/` |
+  23 | | 2026-11-25 | Cập nhật `.gitignore` chặn `GEMINI.md`, `SKILL.md`, `PLAN.md`, `repomix-output.xml`; tạo `README.md`; cấu hình Git (`Quang Minh`) và push commit `2db832d` lên `origin/main` | `git push -u origin main` thành công | Thiết lập môi trường Python + PyTorch CUDA trên RTX 4050 |
+  24 | | 2026-11-25 | Hoàn tất Phase 0: tạo `.venv`, cài đủ 23/23 thư viện (`requirements.txt`), dựng `configs/base.yaml`, `src/`, `backend/`, `frontend/`, `reports/`, `scripts/check_env.py` | `check_env.py` báo 23/23 OK + GPU CUDA True; `pytest` pass 3/3 | Chuyển sang Phase 1: `data/labeling_guide.md` &amp; `src/preprocessing/` |
+  25 | | 2026-11-25 | Hoàn thành 2 nội dung đầu Phase 1: `docs/literature_review.md` và `data/labeling_guide.md` (định nghĩa 2 nhãn độc lập, QA Cohen's Kappa, 4 heuristic rules) | Đã đối chiếu tài liệu thực (PhoBERT, ViSpamReviews v1/v2, ViT, CLIP, SHAP, Grad-CAM) &amp; cập nhật Repomix | Viết code pipeline tiền xử lý `src/preprocessing/` và smoke-test chống rò rỉ dữ liệu |
+  26 | | 2026-11-25 | Hoàn thành nội dung 3 Phase 1: `docs/data_collection_guide.md`, `src/preprocessing/ingest.py`, `scripts/prepare_raw_data.py`, `tests/test_ingest.py` | Chạy `--generate-demo` giữ 3/4 mẫu hợp lệ; `pytest` pass 5/5 | Tiếp tục nội dung 4–8 Phase 1 (tách từ PhoBERT, hash ảnh, behavioral features, group split) |
+  27 | | 2026-12-10 | Gỡ bỏ quy tắc chặn `GEMINI.md`, `SKILL.md`, `PLAN.md`, `repomix-output.xml` khỏi `.gitignore` và `GEMINI.md` để chia sẻ cho đồng đội qua GitHub | `git status` hiển thị đầy đủ các tệp chia sẻ | Commit &amp; push lên `origin/main`, tiếp tục hỗ trợ thu thập/tiền xử lý dữ liệu |
+  28 | 
+  29 | ---
+  30 | 
+  31 | ## Lộ trình chi tiết theo nội dung đề tài
+  32 | 
+  33 | ### Phase 0: Khởi tạo dự án, Quy tắc &amp; Môi trường
+  34 | - [x] Khởi tạo repository Git và `.gitignore` chuẩn ML/Web (chặn dữ liệu nặng, giữ chia sẻ `GEMINI.md`, `SKILL.md`, `PLAN.md` cho nhóm)
+  35 | - [x] Kết nối repo GitHub (`origin/main`) và đẩy commit khởi tạo (`README.md`, cấu hình Repomix)
+  36 | - [x] Thiết lập Rules (`GEMINI.md`) và Skills (`.agents/skills/*`)
+  37 | - [x] Thiết lập Master Plan (`docs/PLAN.md`) và Repomix (`repomix.config.json`)
+  38 | - [x] Tạo môi trường ảo Python (`.venv`) + `requirements.txt` (PyTorch CUDA, Transformers, OpenCLIP/timm, SHAP, Grad-CAM, FastAPI)
+  39 | - [x] Kiểm tra `torch.cuda.is_available() == True` trên RTX 4050 6GB
+  40 | - [x] Dựng bộ khung thư mục `configs/`, `src/`, `backend/`, `frontend/`, `reports/`
+  41 | 
+  42 | ### Phase 1: Nghiên cứu tổng quan &amp; Xây dựng bộ dữ liệu (Nội dung 1 &amp; 2)
+  43 | - [x] Tổng hợp tài liệu tham khảo (Fake Review Detection, Cross-Modal Consistency, PhoBERT, ViT/CLIP, SHAP &amp; Grad-CAM) -&gt; lưu tóm tắt vào `docs/literature_review.md`
+  44 | - [x] Viết hướng dẫn chi tiết gán nhãn `data/labeling_guide.md` định nghĩa rõ 2 tác vụ (`is_fake_review`, `is_misleading_desc`)
+  45 | - [x] Hướng dẫn chi tiết chuẩn hóa pipeline thu thập &amp; hợp nhất dữ liệu thô từ Shopee / TikTok Shop (mục tiêu **5.000–10.000 mẫu** đánh giá kèm ảnh)
+  46 | - [ ] Làm sạch văn bản &amp; tách từ tiếng Việt cho PhoBERT (`pyvi` / `vncorenlp`)
+  47 | - [ ] Kiểm tra tính toàn vẹn ảnh + tính hash (`phash`/`md5`) phát hiện ảnh trùng lặp
+  48 | - [ ] Trích xuất đặc trưng hành vi (`behavioral_features`: độ dài, burstiness, lệch rating–sentiment, lặp mẫu câu, tỷ lệ ảnh trùng)
+  49 | - [ ] Định nghĩa bộ heuristic rule cho các hành vi gian lận đặc thù của sàn TMĐT Việt Nam để làm cơ sở đối chiếu.
+  50 | - [ ] Chia `train / val / test` theo `product_id` (`GroupShuffleSplit`, kiểm chứng 0% leakage)
+  51 | - [ ] Xử lý mất cân bằng dữ liệu (`class_weights` / `FocalLoss` / oversampling trên `train`) và báo cáo EDA vào `reports/eda_summary.md`
+  52 | 
+  53 | ### Phase 2: Thiết kế, Huấn luyện &amp; Đánh giá mô hình (Nội dung 3 &amp; phần thực nghiệm Nội dung 4)
+  54 | - [ ] Cài đặt Dataset &amp; DataLoader đa phương thức (Text Seller + Text Review + Image Ad + Image Review + Behavioral Tabular)
+  55 | - [ ] Triển khai **Baseline 1 (Text-only)**: `vinai/phobert-base-v2`
+  56 | - [ ] Triển khai Baseline 2 (Simple Fusion): Concat trực tiếp đặc trưng Text và Vision.
+  57 | - [ ] Triển khai Mô hình đề xuất (Multi-label): PhoBERT + ViT/CLIP + Cross-Modal Attention + Behavioral Gated Fusion, thiết kế đầu ra dự đoán đồng thời 2 nhãn is_fake_review và is_misleading_desc.
+  58 | - [ ] Chạy huấn luyện 2 giai đoạn (Stage 1: Freeze backbone -&gt; Stage 2: Unfreeze 2–4 layers cuối với `fp16` + gradient accumulation)
+  59 | - [ ] Chạy **Ablation Study** và xuất bảng so sánh đủ 5 chỉ số (`Accuracy`, `Precision`, `Recall`, `F1-score`, `AUC-ROC`) vào `reports/metrics/`
+  60 | 
+  61 | ### Phase 3: Tích hợp mô-đun XAI (Nội dung 4)
+  62 | - [ ] Cài đặt src/xai/text_tabular_shap.py: SHAP giải thích từ/cụm từ tiếng Việt (xây dựng logic map ngược điểm SHAP từ subword PhoBERT về từ ghép) và đặc trưng hành vi.
+  63 | - [ ] Cài đặt `src/xai/vision_gradcam.py`: Grad-CAM / Cross-Attention Heatmap trên ảnh quảng cáo &amp; ảnh người mua
+  64 | - [ ] Tối ưu tốc độ suy luận XAI cho Web Demo (chế độ `fast` &lt; 1s và chế độ `deep` SHAP)
+  65 | - [ ] Xuất 5–10 case studies minh họa trực quan (đúng &amp; sai) phục vụ báo cáo NCKH
+  66 | 
+  67 | ### Phase 4: Xây dựng Web Demo (FastAPI + React)
+  68 | - [ ] Backend FastAPI (`backend/main.py`): `/health`, `/api/presets`, `/api/analyze` với Pydantic schemas
+  69 | - [ ] Tích hợp model checkpoint tốt nhất + pipeline XAI vào FastAPI service
+  70 | - [ ] Lưu trữ cache kết quả dự đoán (Pre-computed JSON) cho các sản phẩm mẫu (/api/presets) để đảm bảo latency thấp khi demo.
+  71 | - [ ] Viết unit/integration test cho API bằng `pytest`
+  72 | - [ ] Hướng dẫn kết nối với con https://stitch.google.com/ để làm UI/UX giao diện đẹp, sau đó quay về đưa cho bạn để bạn triển khai frontend.
+  73 | - [ ] Frontend React (`frontend/`): Form nhập liệu / chọn sản phẩm mẫu, Trust Score gauge, Heatmap overlay song song ảnh QC vs ảnh thực tế, highlight từ khóa SHAP, biểu đồ dấu hiệu hành vi
+  74 | - [ ] Kiểm thử end-to-end (Backend + Frontend build &amp; tương tác thực tế)
+  75 | 
+  76 | ### Phase 5: Hoàn thiện hồ sơ &amp; Báo cáo NCKH
+  77 | - [ ] Hoàn thiện `README.md` hướng dẫn cài đặt, tái lập thực nghiệm và chạy Web Demo
+  78 | - [ ] Tổng hợp toàn bộ bảng số liệu, biểu đồ ROC/Confusion Matrix, ảnh XAI cho báo cáo tổng kết đề tài
+  79 | 
+  80 | ---
+  81 | 
+  82 | ## Bảng theo dõi kết quả thực nghiệm (Sẽ điền ở Phase 2)
+  83 | | Mô hình | Task | Accuracy | Precision | Recall | F1-score | AUC-ROC | Ghi chú |
+  84 | | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+  85 | | PhoBERT-only (Text) | - | - | - | - | - | - | Chưa chạy |
+  86 | | ViT/CLIP-only (Vision) | - | - | - | - | - | - | Chưa chạy |
+  87 | | LightGBM/MLP (Behavior) | - | - | - | - | - | - | Chưa chạy |
+  88 | | Multimodal Concat | - | - | - | - | - | - | Chưa chạy |
+  89 | | **Multimodal Cross-Attention (Đề xuất)** | - | - | - | - | - | - | **Chưa chạy** |
+</file>
+<file path="frontend/index.html">
+   1 | &lt;!doctype html&gt;
+   2 | &lt;html lang="vi"&gt;
+   3 |   &lt;head&gt;
+   4 |     &lt;meta charset="UTF-8" /&gt;
+   5 |     &lt;meta name="viewport" content="width=device-width, initial-scale=1.0" /&gt;
+   6 |     &lt;title&gt;VN E-Commerce Multimodal XAI&lt;/title&gt;
+   7 |   &lt;/head&gt;
+   8 |   &lt;body&gt;
+   9 |     &lt;div id="root"&gt;&lt;/div&gt;
+  10 |     &lt;script type="module" src="/src/main.jsx"&gt;&lt;/script&gt;
+  11 |   &lt;/body&gt;
+  12 | &lt;/html&gt;
+</file>
+<file path="frontend/package.json">
+   1 | {
+   2 |   "name": "vn-ecom-multimodal-xai-frontend",
+   3 |   "private": true,
+   4 |   "version": "0.1.0",
+   5 |   "type": "module",
+   6 |   "scripts": {
+   7 |     "dev": "vite",
+   8 |     "build": "vite build",
+   9 |     "preview": "vite preview"
+  10 |   },
+  11 |   "dependencies": {
+  12 |     "react": "^19.0.0",
+  13 |     "react-dom": "^19.0.0"
+  14 |   },
+  15 |   "devDependencies": {
+  16 |     "@vitejs/plugin-react": "^4.3.4",
+  17 |     "vite": "^6.0.0"
+  18 |   }
+  19 | }
+</file>
+<file path="frontend/src/App.jsx">
+   1 | export default function App() {
+   2 |   return (
+   3 |     &lt;main style={{ fontFamily: "system-ui, sans-serif", maxWidth: 960, margin: "40px auto", padding: "0 16px" }}&gt;
+   4 |       &lt;h1&gt;VN E-Commerce Multimodal XAI&lt;/h1&gt;
+   5 |       &lt;p&gt;
+   6 |         Hệ thống phát hiện gian lận mô tả sản phẩm và đánh giá ảo đa phương thức tiếng Việt
+   7 |         (Khung khởi tạo Phase 0 — giao diện hoàn chỉnh sẽ được thiết kế ở Phase 4).
+   8 |       &lt;/p&gt;
+   9 |     &lt;/main&gt;
+  10 |   );
+  11 | }
+</file>
+<file path="frontend/src/index.css">
+   1 | :root {
+   2 |   color-scheme: light;
+   3 | }
+   4 | 
+   5 | body {
+   6 |   margin: 0;
+   7 |   background-color: #f8fafc;
+   8 |   color: #0f172a;
+   9 | }
+</file>
+<file path="frontend/src/main.jsx">
+   1 | import { StrictMode } from "react";
+   2 | import { createRoot } from "react-dom/client";
+   3 | import App from "./App.jsx";
+   4 | import "./index.css";
+   5 | 
+   6 | createRoot(document.getElementById("root")).render(
+   7 |   &lt;StrictMode&gt;
+   8 |     &lt;App /&gt;
+   9 |   &lt;/StrictMode&gt;
+  10 | );
+</file>
+<file path="frontend/vite.config.js">
+   1 | import { defineConfig } from "vite";
+   2 | import react from "@vitejs/plugin-react";
+   3 | 
+   4 | export default defineConfig({
+   5 |   plugins: [react()],
+   6 |   server: {
+   7 |     port: 5173,
+   8 |     proxy: {
+   9 |       "/api": "http://127.0.0.1:8000",
+  10 |       "/health": "http://127.0.0.1:8000",
+  11 |     },
+  12 |   },
+  13 | });
+</file>
+<file path="GEMINI.md">
+   1 | # Project Rules: VN E-Commerce Multimodal XAI
+   2 | 
+   3 | &gt; **Đề tài KH&amp;CN SV 2027**: *Nghiên cứu phát triển mô hình học sâu đa phương thức kết hợp trí tuệ nhân tạo giải thích (XAI) trong phát hiện gian lận mô tả sản phẩm và đánh giá ảo trên sàn thương mại điện tử tiếng Việt*
+   4 | &gt; **Tác giả**: Ngô Quang Minh (KHMT K23A, CNTT) | **GVHD**: TS. Trần Quang Quý
+   5 | 
+   6 | ---
+   7 | # ROLE (Vai trò)
+   8 | Bạn là một Chuyên gia Kỹ sư AI (Senior AI Research Engineer) kiêm Lập trình viên Full-stack, đóng vai trò là Mentor và người hướng dẫn thực hành cho tôi trong đề tài Nghiên cứu Khoa học (NCKH) cấp sinh viên năm 2027.
+   9 | 
+  10 | ## 1. Quy tắc quản lý ngữ cảnh &amp; tiến độ (Bắt buộc)
+  11 | 1. **Đọc trạng thái trước khi làm**: Đầu mỗi phiên làm việc/cuộc trò chuyện mới, đọc `docs/PLAN.md` (mục *Trạng thái hiện tại &amp; Handoff*) để biết dự án đang ở giai đoạn nào và bước tiếp theo là gì.
+  12 | 2. **Cập nhật sau mỗi thay đổi**: Sau khi hoàn thành một hạng mục hoặc chuyển giai đoạn, cập nhật checkbox (`[x]`, `[/]`) và nhật ký bàn giao trong `docs/PLAN.md`.
+  13 | 3. **Đồng bộ Repomix**: Sau khi thêm/sửa cấu trúc code hoặc hoàn thành milestone, chạy `python scripts/update_repomix.py` (hoặc `npx repomix`) để cập nhật `repomix-output.xml`.
+  14 | 4. **Kích hoạt đúng Skill**: Khi làm việc ở mảng tương ứng, đọc `SKILL.md` trong `.agents/skills/`:
+  15 |    - Dữ liệu &amp; tiền xử lý -&gt; `ecom-data-pipeline`
+  16 |    - Huấn luyện &amp; đánh giá mô hình -&gt; `multimodal-train-eval`
+  17 |    - Tích hợp XAI &amp; Web Demo -&gt; `xai-webapp-workflow`
+  18 |    - Cập nhật kế hoạch &amp; Repomix -&gt; `project-sync-repomix`
+  19 | 
+  20 | ## 2. Quy tắc kỹ thuật &amp; Khoa học dữ liệu (ML Integrity)
+  21 | 1. **Chống rò rỉ dữ liệu (No Data Leakage)**:
+  22 |    - BẮT BUỘC chia `train / val / test` theo `product_id` (`GroupShuffleSplit` hoặc `StratifiedGroupKFold`). Tuyệt đối không chia ngẫu nhiên theo `review_id`.
+  23 |    - Mọi bộ chuẩn hóa (`StandardScaler`, TF-IDF, Oversampling/SMOTE) chỉ được `fit` trên tập `train`, sau đó `transform` trên `val` và `test`.
+  24 | 2. **Tiền xử lý tiếng Việt cho PhoBERT**:
+  25 |    - BẮT BUỘC tách từ tiếng Việt (ví dụ `pyvi.ViTokenizer.tokenize` hoặc `vncorenlp`) trước khi đưa văn bản vào `vinai/phobert-base-v2`. Không truyền chuỗi thô chưa tách từ vào PhoBERT.
+  26 | 3. **Tối ưu phần cứng (RTX 4050 Laptop 6GB VRAM)**:
+  27 |    - Luôn hỗ trợ mixed precision (`torch.amp.autocast`), gradient accumulation, và tùy chọn freeze/unfreeze backbone trong `configs/` để chạy ổn định trên 6GB VRAM.
+  28 |    - Đặt `seed = 42` (Python, NumPy, PyTorch) để đảm bảo tái lập kết quả thực nghiệm.
+  29 | 4. **Chuẩn đánh giá thực nghiệm**:
+  30 |    - Luôn báo cáo đủ 5 chỉ số: `Accuracy`, `Precision`, `Recall`, `F1-score`, `AUC-ROC` (cả macro và lớp positive/gian lận).
+  31 |    - Mọi cải tiến đa phương thức phải được đối chiếu với baseline đơn phương thức (PhoBERT-only, ViT/CLIP-only, Metadata-only) và lưu kết quả có cấu trúc vào `reports/` hoặc `docs/`.
+  32 | 
+  33 | ## 3. Quy tắc An toàn, Pháp lý &amp; Chất lượng Code
+  34 | 1. **Thu thập dữ liệu hợp lệ**: Tuyệt đối không viết script vượt CAPTCHA, giả mạo phiên đăng nhập, hay tấn công anti-bot của Shopee/TikTok Shop. Không commit cookies, token, hay thông tin cá nhân người dùng (PII) vào git.
+  35 | 2. **Kiến trúc sạch &amp; Cấu hình tập trung**:
+  36 |    - Không hardcode đường dẫn tuyệt đối hoặc hyperparameter trong `src/`; dùng file YAML trong `configs/`.
+  37 |    - Viết code Python theo chuẩn modular, có type hints và docstring ngắn gọn cho hàm/class mới.
+  38 |    - Backend FastAPI dùng Pydantic schema rõ ràng; luôn hỗ trợ dữ liệu mẫu (Sample Presets) và upload trực tiếp để Web Demo hoạt động ổn định ngay cả khi không có kết nối tới sàn TMĐT.
+  39 | 3. **Không commit file nặng**: Không đưa ảnh dataset, file trọng số `.pt/.safetensors`, hoặc `node_modules/` vào git.
+  40 | 4. Chia mã nguồn thành 2 phần, gồm: Frontend và Backend.
+  41 | 
+  42 | ## 4. Phong cách hỏi, trả lời &amp; diễn đạt, ràng buộc
+  43 | 1. **Luôn kèm giải thích rõ ràng**: Vì đây là dự án NCKH nên khi làm xong gì phải giải thích cho tôi hiểu, rõ ràng, xúc tích, không nói theo kiểu từ ngữ chuyên nghành (ít sử dụng), giao tiếp với tôi bằng Tiếng Việt.
+  44 | 2. Luôn chia nhỏ các bước thực hiện, khi làm xong một chức năng hỏi "Có muốn push lên github?", commit bằng tiếng Việt rõ ràng.
+  45 | 3. Tuyệt đối không tự ý bịa ra các hàm của thư viện (hallucination). Nếu một thư viện không hỗ trợ, hãy nói rõ và viết hàm custom.
+  46 | 4. Khi cung cấp script huấn luyện (training loop), luôn tích hợp cơ chế giải phóng bộ nhớ (torch.cuda.empty_cache()) để tránh lỗi OutOfMemory trên GPU 6GB.
+  47 | 5. Khi bạn hỏi để tôi Submit, phải bằng tiếng Việt để tôi lựa chọn chắc chắn hơn.
+</file>
+<file path="README.md">
+   1 | # VN E-Commerce Multimodal XAI
+   2 | 
+   3 | &gt; **Đề tài KH&amp;CN Sinh viên năm 2027**
+   4 | &gt; *Nghiên cứu phát triển mô hình học sâu đa phương thức kết hợp trí tuệ nhân tạo giải thích (XAI) trong phát hiện gian lận mô tả sản phẩm và đánh giá ảo trên sàn thương mại điện tử tiếng Việt*
+   5 | 
+   6 | - **Tác giả**: Ngô Quang Minh (`KHMT K23A`, Khoa CNTT)
+   7 | - **GV Hướng dẫn**: TS. Trần Quang Quý
+   8 | 
+   9 | ## Mục tiêu chính
+  10 | 1. Xây dựng bộ dữ liệu đa phương thức tiếng Việt từ sàn thương mại điện tử (Shopee, TikTok Shop) gồm văn bản mô tả, ảnh quảng cáo, bình luận, ảnh chụp thực tế và đặc trưng hành vi.
+  11 | 2. Phát triển mô hình học sâu đa phương thức kết hợp **PhoBERT**, **ViT/CLIP** và **Cross-Attention Fusion** để phát hiện đánh giá ảo và sai lệch mô tả sản phẩm.
+  12 | 3. Tích hợp **Explainable AI (XAI)**: `SHAP` cho văn bản &amp; đặc trưng hành vi, `Grad-CAM` / Attention Heatmap cho vùng ảnh bất thường.
+  13 | 4. Xây dựng ứng dụng Web Demo gồm **Backend** (Python/FastAPI) và **Frontend** (React).
+  14 | 
+  15 | ## Cấu trúc dự án (dự kiến)
+  16 | - `backend/`: API suy luận mô hình, tính điểm tin cậy và xuất giải thích XAI (FastAPI).
+  17 | - `frontend/`: Giao diện Web Demo trực quan (React).
+  18 | - `configs/`: Tệp cấu hình tham số và đường dẫn.
+  19 | - `scripts/`: Các công cụ tiện ích hỗ trợ dự án.
+</file>
+<file path="repomix.config.json">
+   1 | {
+   2 |   "$schema": "https://repomix.com/schemas/latest/schema.json",
+   3 |   "output": {
+   4 |     "filePath": "repomix-output.xml",
+   5 |     "style": "xml",
+   6 |     "parsableStyle": true,
+   7 |     "headerText": "VN E-Commerce Multimodal XAI (PhoBERT + ViT/CLIP + Cross-Attention + SHAP/Grad-CAM + FastAPI/React). Always read GEMINI.md and docs/PLAN.md first for project rules and current phase.",
+   8 |     "instructionFilePath": "GEMINI.md",
+   9 |     "fileSummary": true,
+  10 |     "directoryStructure": true,
+  11 |     "removeComments": false,
+  12 |     "removeEmptyLines": false,
+  13 |     "showLineNumbers": true,
+  14 |     "copyToClipboard": false,
+  15 |     "git": {
+  16 |       "sortByChanges": true,
+  17 |       "sortByChangesMaxCommits": 50
+  18 |     }
+  19 |   },
+  20 |   "include": [
+  21 |     "GEMINI.md",
+  22 |     ".agents/**/*",
+  23 |     "docs/**/*",
+  24 |     "configs/**/*",
+  25 |     "scripts/**/*",
+  26 |     "src/**/*",
+  27 |     "tests/**/*",
+  28 |     "backend/**/*",
+  29 |     "frontend/src/**/*",
+  30 |     "frontend/package.json",
+  31 |     "requirements.txt",
+  32 |     "README.md",
+  33 |     "repomix.config.json",
+  34 |     ".repomixignore"
+  35 |   ],
+  36 |   "ignore": {
+  37 |     "useGitignore": true,
+  38 |     "useDefaultPatterns": true,
+  39 |     "customPatterns": [
+  40 |       "repomix-output.xml",
+  41 |       "data/**",
+  42 |       "checkpoints/**",
+  43 |       "reports/figures/**",
+  44 |       "frontend/node_modules/**",
+  45 |       "frontend/dist/**",
+  46 |       "**/*.png",
+  47 |       "**/*.jpg",
+  48 |       "**/*.jpeg",
+  49 |       "**/*.webp",
+  50 |       "**/*.pt",
+  51 |       "**/*.pth",
+  52 |       "**/*.safetensors",
+  53 |       "**/*.parquet",
+  54 |       "**/*.csv"
+  55 |     ]
+  56 |   },
+  57 |   "security": {
+  58 |     "enableSecurityCheck": true
+  59 |   }
+  60 | }
+</file>
+<file path="reports/metrics/.gitkeep">
+   1 | 
+</file>
+<file path="requirements.txt">
+   1 | # Core Deep Learning &amp; Vision-Language (GPU RTX 4050 6GB)
+   2 | torch&gt;=2.6.0
+   3 | torchvision&gt;=0.21.0
+   4 | transformers&gt;=4.48.0
+   5 | timm&gt;=1.0.0
+   6 | open-clip-torch&gt;=2.29.0
+   7 | safetensors&gt;=0.4.5
+   8 | 
+   9 | # Vietnamese NLP &amp; Tabular / ML
+  10 | underthesea&gt;=6.8.0
+  11 | pyvi&gt;=0.1.1
+  12 | scikit-learn&gt;=1.5.0
+  13 | lightgbm&gt;=4.5.0
+  14 | pandas&gt;=2.2.0
+  15 | numpy&gt;=1.26.0
+  16 | scipy&gt;=1.13.0
+  17 | pillow&gt;=10.4.0
+  18 | imagehash&gt;=4.3.1
+  19 | pyyaml&gt;=6.0.2
+  20 | 
+  21 | # Explainable AI (XAI)
+  22 | shap&gt;=0.46.0
+  23 | grad-cam&gt;=1.5.4
+  24 | 
+  25 | # Backend API &amp; Testing
+  26 | fastapi&gt;=0.115.0
+  27 | uvicorn[standard]&gt;=0.32.0
+  28 | python-multipart&gt;=0.0.12
+  29 | pydantic&gt;=2.9.0
+  30 | httpx&gt;=0.27.0
+  31 | pytest&gt;=8.3.0
+</file>
+<file path="scripts/check_env.py">
+   1 | """Check Python environment, GPU CUDA availability, and required packages."""
+   2 | 
+   3 | from __future__ import annotations
+   4 | 
+   5 | import importlib
+   6 | import sys
+   7 | 
+   8 | REQUIRED_PACKAGES = [
+   9 |     ("torch", "PyTorch"),
+  10 |     ("torchvision", "TorchVision"),
+  11 |     ("transformers", "HuggingFace Transformers"),
+  12 |     ("timm", "timm"),
+  13 |     ("open_clip", "open-clip-torch"),
+  14 |     ("safetensors", "safetensors"),
+  15 |     ("underthesea", "underthesea"),
+  16 |     ("pyvi", "pyvi"),
+  17 |     ("sklearn", "scikit-learn"),
+  18 |     ("lightgbm", "lightgbm"),
+  19 |     ("pandas", "pandas"),
+  20 |     ("numpy", "numpy"),
+  21 |     ("scipy", "scipy"),
+  22 |     ("PIL", "Pillow"),
+  23 |     ("imagehash", "imagehash"),
+  24 |     ("yaml", "PyYAML"),
+  25 |     ("shap", "SHAP"),
+  26 |     ("pytorch_grad_cam", "grad-cam"),
+  27 |     ("fastapi", "FastAPI"),
+  28 |     ("uvicorn", "Uvicorn"),
+  29 |     ("pydantic", "Pydantic"),
+  30 |     ("httpx", "httpx"),
+  31 |     ("pytest", "pytest"),
+  32 | ]
+  33 | 
+  34 | 
+  35 | def main() -&gt; int:
+  36 |     print(f"Python: {sys.version.split()[0]} ({sys.executable})")
+  37 | 
+  38 |     try:
+  39 |         import torch
+  40 | 
+  41 |         cuda_ok = torch.cuda.is_available()
+  42 |         gpu_name = torch.cuda.get_device_name(0) if cuda_ok else "N/A"
+  43 |         print(f"PyTorch: {torch.__version__} | CUDA available: {cuda_ok} | GPU: {gpu_name}")
+  44 |     except Exception as exc:
+  45 |         print(f"PyTorch error: {exc}")
+  46 | 
+  47 |     missing: list[str] = []
+  48 |     for mod_name, label in REQUIRED_PACKAGES:
+  49 |         try:
+  50 |             importlib.import_module(mod_name)
+  51 |             print(f"  [OK] {label} ({mod_name})")
+  52 |         except Exception as exc:
+  53 |             print(f"  [MISSING] {label} ({mod_name}): {type(exc).__name__}")
+  54 |             missing.append(label)
+  55 | 
+  56 |     print(f"\nSummary: {len(REQUIRED_PACKAGES) - len(missing)}/{len(REQUIRED_PACKAGES)} available.")
+  57 |     if missing:
+  58 |         print("Missing:", ", ".join(missing))
+  59 |     return 0
+  60 | 
+  61 | 
+  62 | if __name__ == "__main__":
+  63 |     raise SystemExit(main())
+</file>
+<file path="scripts/prepare_raw_data.py">
+   1 | """CLI tool to generate synthetic raw demo data or merge real raw exports."""
+   2 | 
+   3 | from __future__ import annotations
+   4 | 
+   5 | import argparse
+   6 | import csv
+   7 | import json
+   8 | import sys
+   9 | from pathlib import Path
+  10 | 
+  11 | from PIL import Image
+  12 | 
+  13 | PROJECT_ROOT = Path(__file__).resolve().parent.parent
+  14 | if str(PROJECT_ROOT) not in sys.path:
+  15 |     sys.path.insert(0, str(PROJECT_ROOT))
+  16 | 
+  17 | from src.preprocessing.ingest import merge_raw_sources
+  18 | from src.utils.config import load_config
+  19 | 
+  20 | 
+  21 | def _create_placeholder_image(path: Path, color: tuple[int, int, int]) -&gt; None:
+  22 |     path.parent.mkdir(parents=True, exist_ok=True)
+  23 |     img = Image.new("RGB", (64, 64), color=color)
+  24 |     img.save(path, format="PNG")
+  25 | 
+  26 | 
+  27 | def generate_demo_raw_data(raw_dir: Path) -&gt; tuple[list[Path], list[Path]]:
+  28 |     """Create tiny synthetic Shopee/TikTok Shop raw files + images for pipeline testing."""
+  29 |     demo_dir = raw_dir / "demo_sample"
+  30 |     img_dir = demo_dir / "images"
+  31 |     demo_dir.mkdir(parents=True, exist_ok=True)
+  32 | 
+  33 |     _create_placeholder_image(img_dir / "seller_p1.png", (30, 120, 200))
+  34 |     _create_placeholder_image(img_dir / "seller_p2.png", (180, 60, 60))
+  35 |     _create_placeholder_image(img_dir / "buyer_r1.png", (35, 125, 205))
+  36 |     _create_placeholder_image(img_dir / "buyer_r2.png", (200, 200, 200))
+  37 | 
+  38 |     products_csv = demo_dir / "products.csv"
+  39 |     with products_csv.open("w", encoding="utf-8", newline="") as f:
+  40 |         writer = csv.DictWriter(
+  41 |             f,
+  42 |             fieldnames=["product_id", "platform", "category", "title", "description", "price", "seller_images"],
+  43 |         )
+  44 |         writer.writeheader()
+  45 |         writer.writerow({
+  46 |             "product_id": "sp_001",
+  47 |             "platform": "shopee",
+  48 |             "category": "thoi_trang",
+  49 |             "title": "Áo khoác dạ tweed nữ cao cấp",
+  50 |             "description": "Chất dạ dày 2 lớp, có lót lụa, nút ngọc trai.",
+  51 |             "price": 259000,
+  52 |             "seller_images": "data/raw/demo_sample/images/seller_p1.png",
+  53 |         })
+  54 |         writer.writerow({
+  55 |             "product_id": "tt_002",
+  56 |             "platform": "tiktok_shop",
+  57 |             "category": "phu_kien_cong_nghe",
+  58 |             "title": "Tai nghe chống ồn chủ động ANC Pro",
+  59 |             "description": "Pin 30 giờ, chống nước IPX5, âm bass sâu.",
+  60 |             "price": 199000,
+  61 |             "seller_images": "data/raw/demo_sample/images/seller_p2.png",
+  62 |         })
+  63 | 
+  64 |     reviews_jsonl = demo_dir / "reviews.jsonl"
+  65 |     demo_reviews = [
+  66 |         {
+  67 |             "product_id": "sp_001",
+  68 |             "review_id": "rev_101",
+  69 |             "user_id": "nguyen_van_a",
+  70 |             "comment": "Áo form đẹp, vải dày giống ảnh shop. SĐT liên hệ 0912345678.",
+  71 |             "rating": 5,
+  72 |             "review_images": ["data/raw/demo_sample/images/buyer_r1.png"],
+  73 |             "ctime": 1760448000,
+  74 |             "is_fake_review": 0,
+  75 |             "is_misleading_desc": 0,
+  76 |         },
+  77 |         {
+  78 |             "product_id": "sp_001",
+  79 |             "review_id": "rev_102",
+  80 |             "user_id": "tran_thi_b",
+  81 |             "comment": "Áo mỏng tang không có lót như mô tả, khác xa ảnh quảng cáo.",
+  82 |             "rating": 2,
+  83 |             "review_images": ["data/raw/demo_sample/images/buyer_r2.png"],
+  84 |             "ctime": 1760534400,
+  85 |             "is_fake_review": 0,
+  86 |             "is_misleading_desc": 1,
+  87 |         },
+  88 |         {
+  89 |             "product_id": "tt_002",
+  90 |             "review_id": "rev_201",
+  91 |             "user_id": "seeding_bot_01",
+  92 |             "comment": "Sản phẩm tuyệt vời 10 điểm mọi người nên mua nhé!!!",
+  93 |             "rating": 5,
+  94 |             "review_images": ["data/raw/demo_sample/images/seller_p2.png"],
+  95 |             "ctime": 1760620800,
+  96 |             "is_fake_review": 1,
+  97 |             "is_misleading_desc": 0,
+  98 |         },
+  99 |         {
+ 100 |             "product_id": "tt_002",
+ 101 |             "review_id": "rev_202_no_img",
+ 102 |             "user_id": "no_img_user",
+ 103 |             "comment": "Hàng tạm ổn nhưng không chụp ảnh.",
+ 104 |             "rating": 4,
+ 105 |             "review_images": [],
+ 106 |             "ctime": 1760621800,
+ 107 |         },
+ 108 |     ]
+ 109 |     with reviews_jsonl.open("w", encoding="utf-8") as f:
+ 110 |         for row in demo_reviews:
+ 111 |             f.write(json.dumps(row, ensure_ascii=False) + "\n")
+ 112 | 
+ 113 |     return [reviews_jsonl], [products_csv]
+ 114 | 
+ 115 | 
+ 116 | def parse_args() -&gt; argparse.Namespace:
+ 117 |     parser = argparse.ArgumentParser(description="Merge and normalize raw e-commerce datasets.")
+ 118 |     parser.add_argument("--config", type=str, default="configs/base.yaml")
+ 119 |     parser.add_argument("--input", nargs="*", default=[], help="Raw review/merged files (.csv/.json/.jsonl)")
+ 120 |     parser.add_argument("--products", nargs="*", default=[], help="Optional product metadata files")
+ 121 |     parser.add_argument("--output", type=str, default="", help="Output JSONL path")
+ 122 |     parser.add_argument("--no-require-images", action="store_true", help="Keep records without images")
+ 123 |     parser.add_argument("--generate-demo", action="store_true", help="Generate and ingest synthetic demo raw data")
+ 124 |     return parser.parse_args()
+ 125 | 
+ 126 | 
+ 127 | def main() -&gt; int:
+ 128 |     args = parse_args()
+ 129 |     cfg = load_config(args.config)
+ 130 |     raw_dir = PROJECT_ROOT / cfg["paths"]["raw_data"]
+ 131 |     interim_dir = PROJECT_ROOT / cfg["paths"]["interim_data"]
+ 132 | 
+ 133 |     if args.generate_demo:
+ 134 |         input_files, product_files = generate_demo_raw_data(raw_dir)
+ 135 |         out_path = Path(args.output) if args.output else interim_dir / "demo_samples.jsonl"
+ 136 |     else:
+ 137 |         if not args.input:
+ 138 |             print("Vui lòng truyền --input &lt;files&gt; hoặc dùng --generate-demo để chạy thử.")
+ 139 |             return 1
+ 140 |         input_files = [Path(p) for p in args.input]
+ 141 |         product_files = [Path(p) for p in args.products]
+ 142 |         out_path = Path(args.output) if args.output else interim_dir / "samples.jsonl"
+ 143 | 
+ 144 |     stats = merge_raw_sources(
+ 145 |         input_files=input_files,
+ 146 |         product_files=product_files,
+ 147 |         output_path=out_path,
+ 148 |         require_images=not args.no_require_images,
+ 149 |     )
+ 150 |     print(f"Đã xuất: {out_path}")
+ 151 |     print(
+ 152 |         f"Tổng đọc: {stats.total_read} | Giữ lại: {stats.kept_samples} | "
+ 153 |         f"Thiếu ID: {stats.dropped_missing_ids} | Thiếu ảnh: {stats.dropped_missing_images} | "
+ 154 |         f"Trùng lặp: {stats.dropped_duplicates} | Số product_id duy nhất: {stats.unique_products}"
+ 155 |     )
+ 156 |     print("Phân bố platform:", stats.platform_counts)
+ 157 |     print("Phân bố category:", stats.category_counts)
+ 158 |     return 0
+ 159 | 
+ 160 | 
+ 161 | if __name__ == "__main__":
+ 162 |     raise SystemExit(main())
+</file>
+<file path="scripts/update_repomix.py">
+   1 | """Generate or refresh repomix-output.xml for LLM context handoff.
+   2 | 
+   3 | Uses local `repomix` CLI if installed on PATH, otherwise builds a clean
+   4 | Repomix-compatible XML snapshot directly from `repomix.config.json` and
+   5 | `.repomixignore` with zero external dependencies.
+   6 | """
+   7 | 
+   8 | from __future__ import annotations
+   9 | 
+  10 | import datetime as dt
+  11 | import fnmatch
+  12 | import json
+  13 | import shutil
+  14 | import subprocess
+  15 | import sys
+  16 | from pathlib import Path
+  17 | from xml.sax.saxutils import escape
+  18 | 
+  19 | ROOT = Path(__file__).resolve().parent.parent
+  20 | CONFIG_PATH = ROOT / "repomix.config.json"
+  21 | IGNORE_PATH = ROOT / ".repomixignore"
+  22 | DEFAULT_OUTPUT = ROOT / "repomix-output.xml"
+  23 | 
+  24 | MAX_FILE_BYTES = 256_000
+  25 | BINARY_EXTENSIONS = {
+  26 |     ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".bmp",
+  27 |     ".pt", ".pth", ".bin", ".safetensors", ".onnx", ".pkl",
+  28 |     ".zip", ".tar", ".gz", ".7z", ".pdf", ".exe", ".dll", ".pyd",
+  29 | }
+  30 | 
+  31 | 
+  32 | def load_ignore_patterns() -&gt; list[str]:
+  33 |     patterns: list[str] = [".git", ".git/**", "repomix-output.xml"]
+  34 |     if IGNORE_PATH.exists():
+  35 |         for raw in IGNORE_PATH.read_text(encoding="utf-8").splitlines():
+  36 |             line = raw.strip()
+  37 |             if line and not line.startswith("#"):
+  38 |                 patterns.append(line.rstrip("/"))
+  39 |     if CONFIG_PATH.exists():
+  40 |         cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+  41 |         for pat in cfg.get("ignore", {}).get("customPatterns", []):
+  42 |             patterns.append(pat.rstrip("/"))
+  43 |     return patterns
+  44 | 
+  45 | 
+  46 | def is_ignored(rel_posix: str, patterns: list[str]) -&gt; bool:
+  47 |     parts = rel_posix.split("/")
+  48 |     for pat in patterns:
+  49 |         clean = pat.lstrip("/")
+  50 |         if fnmatch.fnmatch(rel_posix, clean) or fnmatch.fnmatch(parts[-1], clean):
+  51 |             return True
+  52 |         if any(fnmatch.fnmatch(part, clean.removesuffix("/**")) for part in parts[:-1]):
+  53 |             return True
+  54 |         if clean.endswith("/**") and rel_posix.startswith(clean[:-3] + "/"):
+  55 |             return True
+  56 |     return False
+  57 | 
+  58 | 
+  59 | def build_tree(paths: list[str]) -&gt; str:
+  60 |     tree: dict = {}
+  61 |     for p in paths:
+  62 |         node = tree
+  63 |         for part in p.split("/"):
+  64 |             node = node.setdefault(part, {})
+  65 | 
+  66 |     lines: list[str] = []
+  67 | 
+  68 |     def walk(node: dict, prefix: str = "") -&gt; None:
+  69 |         items = sorted(node.items(), key=lambda kv: (len(kv[1]) == 0, kv[0]))
+  70 |         for idx, (name, children) in enumerate(items):
+  71 |             connector = "└── " if idx == len(items) - 1 else "├── "
+  72 |             suffix = "/" if children else ""
+  73 |             lines.append(f"{prefix}{connector}{name}{suffix}")
+  74 |             if children:
+  75 |                 ext = "    " if idx == len(items) - 1 else "│   "
+  76 |                 walk(children, prefix + ext)
+  77 | 
+  78 |     walk(tree)
+  79 |     return "\n".join(lines)
+  80 | 
+  81 | 
+  82 | def generate_fallback_xml(output_path: Path) -&gt; None:
+  83 |     cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8")) if CONFIG_PATH.exists() else {}
+  84 |     header_text = cfg.get("output", {}).get("headerText", "")
+  85 |     show_lines = cfg.get("output", {}).get("showLineNumbers", True)
+  86 |     patterns = load_ignore_patterns()
+  87 | 
+  88 |     included_files: list[Path] = []
+  89 |     for path in sorted(ROOT.rglob("*")):
+  90 |         if not path.is_file():
+  91 |             continue
+  92 |         rel = path.relative_to(ROOT).as_posix()
+  93 |         if is_ignored(rel, patterns):
+  94 |             continue
+  95 |         if path.suffix.lower() in BINARY_EXTENSIONS:
+  96 |             continue
+  97 |         if path.stat().st_size &gt; MAX_FILE_BYTES:
+  98 |             continue
+  99 |         included_files.append(path)
+ 100 | 
+ 101 |     rel_paths = [p.relative_to(ROOT).as_posix() for p in included_files]
+ 102 |     tree_str = build_tree(rel_paths)
+ 103 |     now_iso = dt.datetime.now().astimezone().isoformat(timespec="seconds")
+ 104 | 
+ 105 |     chunks: list[str] = [
+ 106 |         '&lt;?xml version="1.0" encoding="UTF-8"?&gt;',
+ 107 |         "&lt;repomix&gt;",
+ 108 |         "&lt;file_summary&gt;",
+ 109 |         "This file is a merged representation of the repository context.",
+ 110 |         f"&lt;generated_at&gt;{escape(now_iso)}&lt;/generated_at&gt;",
+ 111 |         f"&lt;file_count&gt;{len(included_files)}&lt;/file_count&gt;",
+ 112 |         f"&lt;header_text&gt;{escape(header_text)}&lt;/header_text&gt;",
+ 113 |         "&lt;/file_summary&gt;",
+ 114 |         "&lt;directory_structure&gt;",
+ 115 |         escape(tree_str),
+ 116 |         "&lt;/directory_structure&gt;",
+ 117 |         "&lt;files&gt;",
+ 118 |     ]
+ 119 | 
+ 120 |     for path, rel in zip(included_files, rel_paths):
+ 121 |         try:
+ 122 |             text = path.read_text(encoding="utf-8")
+ 123 |         except UnicodeDecodeError:
+ 124 |             continue
+ 125 |         if show_lines:
+ 126 |             numbered = "\n".join(
+ 127 |                 f"{idx:4d} | {line}" for idx, line in enumerate(text.splitlines(), start=1)
+ 128 |             )
+ 129 |         else:
+ 130 |             numbered = text
+ 131 |         chunks.append(f'&lt;file path="{escape(rel)}"&gt;')
+ 132 |         chunks.append(escape(numbered))
+ 133 |         chunks.append("&lt;/file&gt;")
+ 134 | 
+ 135 |     chunks.extend(["&lt;/files&gt;", "&lt;/repomix&gt;"])
+ 136 |     output_path.write_text("\n".join(chunks) + "\n", encoding="utf-8")
+ 137 | 
+ 138 | 
+ 139 | def main() -&gt; int:
+ 140 |     repomix_bin = shutil.which("repomix")
+ 141 |     if repomix_bin:
+ 142 |         print(f"Running local repomix CLI: {repomix_bin}")
+ 143 |         res = subprocess.run([repomix_bin], cwd=ROOT)
+ 144 |         return res.returncode
+ 145 | 
+ 146 |     cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8")) if CONFIG_PATH.exists() else {}
+ 147 |     out_rel = cfg.get("output", {}).get("filePath", "repomix-output.xml")
+ 148 |     out_path = ROOT / out_rel
+ 149 |     generate_fallback_xml(out_path)
+ 150 |     size_kb = out_path.stat().st_size / 1024
+ 151 |     print(f"Generated {out_path.name} ({size_kb:.1f} KB) using offline fallback.")
+ 152 |     return 0
+ 153 | 
+ 154 | 
+ 155 | if __name__ == "__main__":
+ 156 |     sys.exit(main())
+</file>
+<file path="src/__init__.py">
+   1 | """Core research, preprocessing, modeling, and XAI modules."""
+</file>
+<file path="src/models/__init__.py">
+   1 | """Unimodal baselines and Multimodal Cross-Attention Fusion architectures."""
+</file>
+<file path="src/preprocessing/__init__.py">
+   1 | """Data cleaning, Vietnamese word segmentation, and behavioral feature extraction."""
+</file>
+<file path="src/preprocessing/ingest.py">
+   1 | """Raw e-commerce data ingestion, normalization, PII masking, and merging."""
+   2 | 
+   3 | from __future__ import annotations
+   4 | 
+   5 | import csv
+   6 | import datetime as dt
+   7 | import hashlib
+   8 | import json
+   9 | import re
+  10 | from collections import Counter
+  11 | from dataclasses import asdict, dataclass, field
+  12 | from pathlib import Path
+  13 | from typing import Any
+  14 | 
+  15 | PHONE_PATTERN = re.compile(r"(?&lt;!\d)(?:\+?84|0)(?:[\s.\-]?\d){8,10}(?!\d)")
+  16 | EMAIL_PATTERN = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+  17 | URL_PATTERN = re.compile(r"https?://\S+")
+  18 | 
+  19 | 
+  20 | @dataclass
+  21 | class UnifiedSample:
+  22 |     """Canonical schema matching data/labeling_guide.md."""
+  23 | 
+  24 |     sample_id: str
+  25 |     product_id: str
+  26 |     review_id: str
+  27 |     user_hash: str
+  28 |     platform: str
+  29 |     category: str
+  30 |     product_title: str
+  31 |     product_desc: str
+  32 |     price: float
+  33 |     seller_image_paths: list[str]
+  34 |     review_text: str
+  35 |     rating: int
+  36 |     review_image_paths: list[str]
+  37 |     timestamp: str
+  38 |     is_fake_review: int | None = None
+  39 |     is_misleading_desc: int | None = None
+  40 |     annotator_note: str = ""
+  41 | 
+  42 | 
+  43 | @dataclass
+  44 | class IngestStats:
+  45 |     """Summary statistics produced by dataset merging."""
+  46 | 
+  47 |     total_read: int = 0
+  48 |     kept_samples: int = 0
+  49 |     dropped_missing_ids: int = 0
+  50 |     dropped_missing_images: int = 0
+  51 |     dropped_duplicates: int = 0
+  52 |     unique_products: int = 0
+  53 |     platform_counts: dict[str, int] = field(default_factory=dict)
+  54 |     category_counts: dict[str, int] = field(default_factory=dict)
+  55 | 
+  56 | 
+  57 | def hash_user_id(raw_user_id: Any) -&gt; str:
+  58 |     """Hash raw user identifier using SHA-256 to avoid storing PII."""
+  59 |     text = str(raw_user_id or "anonymous").strip()
+  60 |     if not text:
+  61 |         text = "anonymous"
+  62 |     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]
+  63 | 
+  64 | 
+  65 | def mask_pii(text: Any) -&gt; str:
+  66 |     """Mask phone numbers, email addresses, and tracking URLs in text."""
+  67 |     if text is None:
+  68 |         return ""
+  69 |     cleaned = str(text).strip()
+  70 |     cleaned = PHONE_PATTERN.sub("[PHONE]", cleaned)
+  71 |     cleaned = EMAIL_PATTERN.sub("[EMAIL]", cleaned)
+  72 |     cleaned = URL_PATTERN.sub("[URL]", cleaned)
+  73 |     return " ".join(cleaned.split())
+  74 | 
+  75 | 
+  76 | def _parse_image_list(value: Any) -&gt; list[str]:
+  77 |     if value is None:
+  78 |         return []
+  79 |     if isinstance(value, list):
+  80 |         return [str(v).strip() for v in value if str(v).strip()]
+  81 |     if isinstance(value, str):
+  82 |         raw = value.strip()
+  83 |         if not raw:
+  84 |             return []
+  85 |         if raw.startswith("["):
+  86 |             try:
+  87 |                 parsed = json.loads(raw)
+  88 |                 if isinstance(parsed, list):
+  89 |                     return [str(v).strip() for v in parsed if str(v).strip()]
+  90 |             except json.JSONDecodeError:
+  91 |                 pass
+  92 |         sep = ";" if ";" in raw else ","
+  93 |         return [part.strip() for part in raw.split(sep) if part.strip()]
+  94 |     return []
+  95 | 
+  96 | 
+  97 | def _parse_timestamp(value: Any) -&gt; str:
+  98 |     if value is None or str(value).strip() == "":
+  99 |         return ""
+ 100 |     if isinstance(value, (int, float)) or (isinstance(value, str) and value.isdigit()):
+ 101 |         ts = float(value)
+ 102 |         if ts &gt; 1e12:  # milliseconds
+ 103 |             ts /= 1000.0
+ 104 |         tz = dt.timezone(dt.timedelta(hours=7))
+ 105 |         return dt.datetime.fromtimestamp(ts, tz=tz).isoformat(timespec="seconds")
+ 106 |     return str(value).strip()
+ 107 | 
+ 108 | 
+ 109 | def _parse_optional_label(value: Any) -&gt; int | None:
+ 110 |     if value is None or str(value).strip() == "" or str(value).strip().lower() == "null":
+ 111 |         return None
+ 112 |     val = int(float(value))
+ 113 |     return 1 if val &gt;= 1 else 0
+ 114 | 
+ 115 | 
+ 116 | def _first_present(record: dict[str, Any], keys: tuple[str, ...], default: Any = None) -&gt; Any:
+ 117 |     for key in keys:
+ 118 |         if key in record and record[key] not in (None, ""):
+ 119 |             return record[key]
+ 120 |     return default
+ 121 | 
+ 122 | 
+ 123 | def load_records(file_path: Path) -&gt; list[dict[str, Any]]:
+ 124 |     """Load raw records from .jsonl, .json, or .csv."""
+ 125 |     suffix = file_path.suffix.lower()
+ 126 |     if suffix == ".jsonl":
+ 127 |         records: list[dict[str, Any]] = []
+ 128 |         with file_path.open("r", encoding="utf-8") as f:
+ 129 |             for line in f:
+ 130 |                 stripped = line.strip()
+ 131 |                 if stripped:
+ 132 |                     records.append(json.loads(stripped))
+ 133 |         return records
+ 134 | 
+ 135 |     if suffix == ".json":
+ 136 |         payload = json.loads(file_path.read_text(encoding="utf-8"))
+ 137 |         if isinstance(payload, list):
+ 138 |             return [r for r in payload if isinstance(r, dict)]
+ 139 |         if isinstance(payload, dict):
+ 140 |             for key in ("data", "items", "reviews", "records", "ratings"):
+ 141 |                 nested = payload.get(key)
+ 142 |                 if isinstance(nested, list):
+ 143 |                     return [r for r in nested if isinstance(r, dict)]
+ 144 |             return [payload]
+ 145 |         return []
+ 146 | 
+ 147 |     if suffix == ".csv":
+ 148 |         with file_path.open("r", encoding="utf-8-sig", newline="") as f:
+ 149 |             return list(csv.DictReader(f))
+ 150 | 
+ 151 |     raise ValueError(f"Định dạng chưa hỗ trợ: {file_path}")
+ 152 | 
+ 153 | 
+ 154 | def build_product_lookup(product_files: list[Path]) -&gt; dict[str, dict[str, Any]]:
+ 155 |     """Index product metadata by product_id for joining with separate review exports."""
+ 156 |     lookup: dict[str, dict[str, Any]] = {}
+ 157 |     for pfile in product_files:
+ 158 |         for row in load_records(pfile):
+ 159 |             pid = _first_present(row, ("product_id", "itemid", "item_id", "id"))
+ 160 |             if pid is not None:
+ 161 |                 lookup[str(pid).strip()] = row
+ 162 |     return lookup
+ 163 | 
+ 164 | 
+ 165 | def normalize_record(
+ 166 |     raw: dict[str, Any],
+ 167 |     product_lookup: dict[str, dict[str, Any]] | None = None,
+ 168 |     default_platform: str = "shopee",
+ 169 | ) -&gt; UnifiedSample | None:
+ 170 |     """Normalize one raw dictionary into UnifiedSample; return None if missing IDs."""
+ 171 |     product_id = _first_present(raw, ("product_id", "itemid", "item_id"))
+ 172 |     review_id = _first_present(raw, ("review_id", "cmtid", "comment_id", "id"))
+ 173 |     if product_id is None or review_id is None:
+ 174 |         return None
+ 175 | 
+ 176 |     pid_str = str(product_id).strip()
+ 177 |     rid_str = str(review_id).strip()
+ 178 |     if not pid_str or not rid_str:
+ 179 |         return None
+ 180 | 
+ 181 |     prod_meta = product_lookup.get(pid_str, {}) if product_lookup else {}
+ 182 |     merged = {**prod_meta, **raw}
+ 183 | 
+ 184 |     platform = str(_first_present(merged, ("platform", "source"), default_platform)).strip().lower()
+ 185 |     category = str(_first_present(merged, ("category", "cat_name"), "khac")).strip().lower()
+ 186 | 
+ 187 |     raw_user = _first_present(merged, ("user_hash", "user_id", "userid", "author_id"), "")
+ 188 |     user_hash = (
+ 189 |         str(raw_user).strip()
+ 190 |         if ("user_hash" in merged and len(str(raw_user)) == 32)
+ 191 |         else hash_user_id(raw_user)
+ 192 |     )
+ 193 | 
+ 194 |     title = mask_pii(_first_present(merged, ("product_title", "title", "name"), ""))
+ 195 |     desc = mask_pii(_first_present(merged, ("product_desc", "description", "desc"), ""))
+ 196 |     review_text = mask_pii(_first_present(merged, ("review_text", "comment", "content", "text"), ""))
+ 197 | 
+ 198 |     raw_price = _first_present(merged, ("price", "item_price"), 0.0)
+ 199 |     try:
+ 200 |         price = float(raw_price)
+ 201 |     except (TypeError, ValueError):
+ 202 |         price = 0.0
+ 203 | 
+ 204 |     raw_rating = _first_present(merged, ("rating", "rating_star", "stars"), 5)
+ 205 |     try:
+ 206 |         rating = max(1, min(5, int(float(raw_rating))))
+ 207 |     except (TypeError, ValueError):
+ 208 |         rating = 5
+ 209 | 
+ 210 |     seller_imgs = _parse_image_list(
+ 211 |         _first_present(merged, ("seller_image_paths", "seller_images", "product_images"))
+ 212 |     )
+ 213 |     review_imgs = _parse_image_list(
+ 214 |         _first_present(merged, ("review_image_paths", "review_images", "images"))
+ 215 |     )
+ 216 |     timestamp = _parse_timestamp(_first_present(merged, ("timestamp", "ctime", "created_at"), ""))
+ 217 | 
+ 218 |     is_fake = _parse_optional_label(_first_present(merged, ("is_fake_review",)))
+ 219 |     is_misleading = _parse_optional_label(_first_present(merged, ("is_misleading_desc",)))
+ 220 |     note = str(_first_present(merged, ("annotator_note", "note"), "")).strip()
+ 221 | 
+ 222 |     sample_id = str(_first_present(merged, ("sample_id",), f"{platform}_{pid_str}_{rid_str}"))
+ 223 | 
+ 224 |     return UnifiedSample(
+ 225 |         sample_id=sample_id,
+ 226 |         product_id=pid_str,
+ 227 |         review_id=rid_str,
+ 228 |         user_hash=user_hash,
+ 229 |         platform=platform,
+ 230 |         category=category,
+ 231 |         product_title=title,
+ 232 |         product_desc=desc,
+ 233 |         price=price,
+ 234 |         seller_image_paths=seller_imgs,
+ 235 |         review_text=review_text,
+ 236 |         rating=rating,
+ 237 |         review_image_paths=review_imgs,
+ 238 |         timestamp=timestamp,
+ 239 |         is_fake_review=is_fake,
+ 240 |         is_misleading_desc=is_misleading,
+ 241 |         annotator_note=note,
+ 242 |     )
+ 243 | 
+ 244 | 
+ 245 | def merge_raw_sources(
+ 246 |     input_files: list[Path],
+ 247 |     output_path: Path,
+ 248 |     product_files: list[Path] | None = None,
+ 249 |     require_images: bool = True,
+ 250 |     default_platform: str = "shopee",
+ 251 | ) -&gt; IngestStats:
+ 252 |     """Merge and normalize multiple raw datasets into a deduplicated JSONL file."""
+ 253 |     product_lookup = build_product_lookup(product_files or [])
+ 254 |     stats = IngestStats()
+ 255 |     seen_keys: set[tuple[str, str, str]] = set()
+ 256 |     platform_counter: Counter[str] = Counter()
+ 257 |     category_counter: Counter[str] = Counter()
+ 258 |     unique_products: set[str] = set()
+ 259 | 
+ 260 |     output_path.parent.mkdir(parents=True, exist_ok=True)
+ 261 |     kept_records: list[UnifiedSample] = []
+ 262 | 
+ 263 |     for in_file in input_files:
+ 264 |         for row in load_records(in_file):
+ 265 |             stats.total_read += 1
+ 266 |             sample = normalize_record(
+ 267 |                 row,
+ 268 |                 product_lookup=product_lookup,
+ 269 |                 default_platform=default_platform,
+ 270 |             )
+ 271 |             if sample is None:
+ 272 |                 stats.dropped_missing_ids += 1
+ 273 |                 continue
+ 274 | 
+ 275 |             if require_images and (not sample.review_image_paths or not sample.seller_image_paths):
+ 276 |                 stats.dropped_missing_images += 1
+ 277 |                 continue
+ 278 | 
+ 279 |             dedup_key = (sample.platform, sample.product_id, sample.review_id)
+ 280 |             if dedup_key in seen_keys:
+ 281 |                 stats.dropped_duplicates += 1
+ 282 |                 continue
+ 283 | 
+ 284 |             seen_keys.add(dedup_key)
+ 285 |             kept_records.append(sample)
+ 286 |             unique_products.add(sample.product_id)
+ 287 |             platform_counter[sample.platform] += 1
+ 288 |             category_counter[sample.category] += 1
+ 289 | 
+ 290 |     with output_path.open("w", encoding="utf-8") as f:
+ 291 |         for item in kept_records:
+ 292 |             f.write(json.dumps(asdict(item), ensure_ascii=False) + "\n")
+ 293 | 
+ 294 |     stats.kept_samples = len(kept_records)
+ 295 |     stats.unique_products = len(unique_products)
+ 296 |     stats.platform_counts = dict(platform_counter)
+ 297 |     stats.category_counts = dict(category_counter)
+ 298 |     return stats
+</file>
+<file path="src/training/__init__.py">
+   1 | """Training and evaluation pipelines."""
+</file>
+<file path="src/utils/__init__.py">
+   1 | """Utility helpers."""
+</file>
+<file path="src/utils/config.py">
+   1 | """Configuration, seed, and GPU memory helpers."""
+   2 | 
+   3 | from __future__ import annotations
+   4 | 
+   5 | import gc
+   6 | import random
+   7 | from pathlib import Path
+   8 | from typing import Any
+   9 | 
+  10 | import numpy as np
+  11 | import yaml
+  12 | 
+  13 | PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+  14 | 
+  15 | 
+  16 | def load_config(config_path: str | Path = "configs/base.yaml") -&gt; dict[str, Any]:
+  17 |     """Load YAML configuration relative to the project root or absolute path."""
+  18 |     path = Path(config_path)
+  19 |     if not path.is_absolute():
+  20 |         path = PROJECT_ROOT / path
+  21 |     with path.open("r", encoding="utf-8") as f:
+  22 |         return yaml.safe_load(f)
+  23 | 
+  24 | 
+  25 | def set_seed(seed: int = 42) -&gt; None:
+  26 |     """Fix random seeds across Python, NumPy, and PyTorch for reproducibility."""
+  27 |     random.seed(seed)
+  28 |     np.random.seed(seed)
+  29 |     try:
+  30 |         import torch
+  31 | 
+  32 |         torch.manual_seed(seed)
+  33 |         if torch.cuda.is_available():
+  34 |             torch.cuda.manual_seed_all(seed)
+  35 |     except ImportError:
+  36 |         pass
+  37 | 
+  38 | 
+  39 | def release_gpu_memory() -&gt; None:
+  40 |     """Free unused Python objects and release cached CUDA VRAM (6GB GPU safety)."""
+  41 |     gc.collect()
+  42 |     try:
+  43 |         import torch
+  44 | 
+  45 |         if torch.cuda.is_available():
+  46 |             torch.cuda.empty_cache()
+  47 |     except ImportError:
+  48 |         pass
+</file>
+<file path="src/xai/__init__.py">
+   1 | """Explainable AI modules (SHAP for text/behavior, Grad-CAM/Attention for images)."""
+</file>
+<file path="tests/test_ingest.py">
+   1 | """Unit tests for raw e-commerce ingestion, PII masking, and deduplication."""
+   2 | 
+   3 | from __future__ import annotations
+   4 | 
+   5 | import csv
+   6 | import json
+   7 | from pathlib import Path
+   8 | 
+   9 | from src.preprocessing.ingest import hash_user_id, mask_pii, merge_raw_sources
+  10 | 
+  11 | 
+  12 | def test_mask_pii_and_hash() -&gt; None:
+  13 |     hashed = hash_user_id("nguyen_van_a")
+  14 |     assert len(hashed) == 32
+  15 |     assert hashed != "nguyen_van_a"
+  16 | 
+  17 |     cleaned = mask_pii("Liên hệ 0912345678 hoặc test@example.com qua https://spam.vn")
+  18 |     assert "0912345678" not in cleaned
+  19 |     assert "test@example.com" not in cleaned
+  20 |     assert "https://spam.vn" not in cleaned
+  21 |     assert "[PHONE]" in cleaned
+  22 |     assert "[EMAIL]" in cleaned
+  23 |     assert "[URL]" in cleaned
+  24 | 
+  25 | 
+  26 | def test_merge_raw_sources_dedup_and_filter(tmp_path: Path) -&gt; None:
+  27 |     prod_csv = tmp_path / "products.csv"
+  28 |     with prod_csv.open("w", encoding="utf-8", newline="") as f:
+  29 |         writer = csv.DictWriter(
+  30 |             f,
+  31 |             fieldnames=["product_id", "platform", "category", "title", "description", "price", "seller_images"],
+  32 |         )
+  33 |         writer.writeheader()
+  34 |         writer.writerow({
+  35 |             "product_id": "p1",
+  36 |             "platform": "shopee",
+  37 |             "category": "thoi_trang",
+  38 |             "title": "Áo khoác",
+  39 |             "description": "Dày 2 lớp",
+  40 |             "price": 200000,
+  41 |             "seller_images": "seller1.jpg",
+  42 |         })
+  43 | 
+  44 |     rev_jsonl = tmp_path / "reviews.jsonl"
+  45 |     rows = [
+  46 |         {
+  47 |             "product_id": "p1",
+  48 |             "review_id": "r1",
+  49 |             "user_id": "u1",
+  50 |             "comment": "Áo đẹp gọi 0987654321",
+  51 |             "rating": 5,
+  52 |             "review_images": ["buyer1.jpg"],
+  53 |             "ctime": 1760448000,
+  54 |             "is_fake_review": 0,
+  55 |             "is_misleading_desc": 0,
+  56 |         },
+  57 |         # Duplicate review_id -&gt; should be dropped
+  58 |         {
+  59 |             "product_id": "p1",
+  60 |             "review_id": "r1",
+  61 |             "user_id": "u1",
+  62 |             "comment": "Áo đẹp",
+  63 |             "rating": 5,
+  64 |             "review_images": ["buyer1.jpg"],
+  65 |             "ctime": 1760448000,
+  66 |         },
+  67 |         # Missing review_images -&gt; should be dropped when require_images=True
+  68 |         {
+  69 |             "product_id": "p1",
+  70 |             "review_id": "r2",
+  71 |             "user_id": "u2",
+  72 |             "comment": "Không ảnh",
+  73 |             "rating": 4,
+  74 |             "review_images": [],
+  75 |             "ctime": 1760449000,
+  76 |         },
+  77 |     ]
+  78 |     rev_jsonl.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8")
+  79 | 
+  80 |     out_jsonl = tmp_path / "out.jsonl"
+  81 |     stats = merge_raw_sources(
+  82 |         input_files=[rev_jsonl],
+  83 |         product_files=[prod_csv],
+  84 |         output_path=out_jsonl,
+  85 |         require_images=True,
+  86 |     )
+  87 | 
+  88 |     assert stats.total_read == 3
+  89 |     assert stats.kept_samples == 1
+  90 |     assert stats.dropped_duplicates == 1
+  91 |     assert stats.dropped_missing_images == 1
+  92 |     assert stats.unique_products == 1
+  93 | 
+  94 |     output_lines = out_jsonl.read_text(encoding="utf-8").strip().splitlines()
+  95 |     assert len(output_lines) == 1
+  96 |     item = json.loads(output_lines[0])
+  97 |     assert item["product_title"] == "Áo khoác"
+  98 |     assert "0987654321" not in item["review_text"]
+  99 |     assert "user_id" not in item
+ 100 |     assert len(item["user_hash"]) == 32
+</file>
+</files>
+</repomix>

@@ -41,10 +41,3 @@ Thumbs.db
 .env
 .env.local
 
-# Local Agent Config, Rules, Skills, Plan & Repomix Bundle (khong push len GitHub)
-GEMINI.md
-docs/PLAN.md
-.agents/
-**/SKILL.md
-repomix-output.xml
-
