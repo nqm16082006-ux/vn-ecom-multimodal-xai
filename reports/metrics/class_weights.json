@@ -1,0 +1,20 @@
+{
+  "is_fake_review": {
+    "train_total": 4656,
+    "n_pos": 698,
+    "n_neg": 3958,
+    "pos_ratio_pct": 14.99,
+    "gold_label_count": 0,
+    "bce_pos_weight": 5.6705,
+    "focal_loss_alpha": 0.8501
+  },
+  "is_misleading_desc": {
+    "train_total": 4656,
+    "n_pos": 628,
+    "n_neg": 4028,
+    "pos_ratio_pct": 13.49,
+    "gold_label_count": 0,
+    "bce_pos_weight": 6.414,
+    "focal_loss_alpha": 0.8651
+  }
+}
